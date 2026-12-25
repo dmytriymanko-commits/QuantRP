@@ -2,16 +2,22 @@
 
 import { opensChat } from "./hotkeys.js";
 
-export const VARIABLES = ["ім'я", "посада", "жетон", "час", "дата"];
+export const VARIABLES = ["ім'я", "жетон", "час", "дата"];
 const LIMIT = { title: 60, folder: 30, text: 4000 };
 
 const two = (n) => String(n).padStart(2, "0");
 const plainName = (s) => s.trim().toLocaleLowerCase("uk").replace(/[’ʼ`′]/g, "'");
 
-/** Fills {ім'я}, {посада}, {жетон}, {час} and {дата}. Unknown names in braces stay as they are. */
+/** The profile no longer holds a rank. A text that asks for one gets `rank` as plain words, or loses the mark without a trace. */
+export function withoutRank(text, rank = "") {
+  if (rank.trim()) return text.replace(/\{\s*посада\s*\}/gi, () => rank.trim());
+  return text.replace(/,?[ \t]*\{\s*посада\s*\}(?=[ \t]*(?:[.!?;:)]|$))/gim, "").replace(/\{\s*посада\s*\}[ \t]*,?[ \t]*/gi, "");
+}
+
+/** Fills {ім'я}, {жетон}, {час} and {дата}. Unknown names in braces stay as they are. */
 export function fill(text, profile = {}, now = new Date()) {
   const values = {
-    "ім'я": profile.name ?? "", "посада": profile.rank ?? "", "жетон": profile.badge ?? "",
+    "ім'я": profile.name ?? "", "жетон": profile.badge ?? "",
     "час": `${two(now.getHours())}:${two(now.getMinutes())}`,
     "дата": `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()}`,
   };
@@ -20,7 +26,7 @@ export function fill(text, profile = {}, now = new Date()) {
 
 /** The variables a text uses that the profile leaves empty. */
 export function missing(text, profile = {}) {
-  const have = { "ім'я": profile.name, "посада": profile.rank, "жетон": profile.badge };
+  const have = { "ім'я": profile.name, "жетон": profile.badge };
   const used = [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => plainName(m[1]));
   return [...new Set(used.filter((name) => name in have && !have[name]?.trim()))];
 }
@@ -43,7 +49,7 @@ const text = (value, limit) => String(value ?? "").trim().slice(0, limit);
 export function cleanBind(input, taken = {}, chatKey = "") {
   const bind = {
     id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder) || "Мої",
-    text: text(input.text, LIMIT.text), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
+    text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
   };
   if (!steps(bind.text).some((s) => s.say)) return { error: "Напишіть хоча б один рядок, який піде в чат." };
   if (!bind.title) bind.title = steps(bind.text).find((s) => s.say).say.slice(0, 40);
@@ -53,7 +59,7 @@ export function cleanBind(input, taken = {}, chatKey = "") {
 }
 
 export const STARTER = [
-  { folder: "LSPD", title: "Представитися", hotkey: "Alt+1", text: "Вітаю, департамент поліції Лос-Сантоса, {посада} {ім'я}, жетон {жетон}.\n/me показує жетон і посвідчення\nПред'явіть, будь ласка, ваші документи." },
+  { folder: "LSPD", title: "Представитися", hotkey: "Alt+1", text: "Вітаю, департамент поліції Лос-Сантоса, {ім'я}, жетон {жетон}.\n/me показує жетон і посвідчення\nПред'явіть, будь ласка, ваші документи." },
   { folder: "LSPD", title: "Кайданки", hotkey: "Alt+2", text: "/me дістає кайданки й застібає їх на руках затриманої особи\n/do Кайданки застібнуті." },
   { folder: "LSPD", title: "Первинний обшук", hotkey: "Alt+3", text: "/me одягає рукавички й проводить первинний обшук\n/do Триває обшук." },
   { folder: "LSPD", title: "Зачитати права", hotkey: "Alt+4", text: "Вас затримано. Ви маєте право зберігати мовчання.\nУсе, що ви скажете, може бути використане проти вас у суді.\nВи маєте право на адвоката. Якщо його немає, вам нададуть державного.\nВи зрозуміли свої права?" },

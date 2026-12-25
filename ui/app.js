@@ -96,7 +96,7 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", "Біндер", "binder"], ["laws", "Законодавча база", "laws"], ["profile", "Профіль", "profile"]];
+const NAV = [["binder", "Біндер", "binder"], ["laws", "Законодавча база", "laws"]];
 let sideKey, side;
 function sidebar() {
   const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
@@ -106,7 +106,7 @@ function sidebar() {
   sideKey = key;
   const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
   return side = h("aside.side", brand(), h("nav.nav", { "aria-label": "Розділи" }, NAV.map(item)), whatsNew(fresh),
-    h("button.me", { onclick: () => open("profile") }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`))));
+    h("button.me", { onclick: () => open("profile"), "aria-current": at.page === "profile" && "page", title: "Профіль", "aria-label": `Профіль: ${state.user.name}` }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`))));
 }
 function bar() {
   $("clock").textContent = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
@@ -232,7 +232,7 @@ function shareForm(d, head, back) {
   } },
     h("div.two", h("label", "Фракція", faction), h("label", "Назва профілю", title)), h("label", "Опис", about),
     h("div.field", "Які папки викласти", folders.length ? folders.map((f, i) => h("label.check", boxes[i], h("span", f, " ", h("span.hint", plural(state.binds.filter((b) => b.folder === f).length, "бінд", "бінди", "біндів"))))) : h("p.hint", "У вас ще немає біндів.")),
-    h("p.hint", "Усі побачать тексти, клавіші та ваше ім'я на сайті. Дані з «Профілю» (ім'я в грі, посада, жетон) не викладаються: замість {ім'я} кожен побачить своє."),
+    h("p.hint", "Усі побачать тексти, клавіші та ваше ім'я на сайті. Дані з «Профілю» (ім'я в грі й жетон) не викладаються: замість {ім'я} кожен побачить своє."),
     h("div.rowed", h("button.btn", d.id ? "Оновити" : "Викласти"), h("button.btn.second", { type: "button", onclick: back }, "Скасувати"))));
 }
 
@@ -277,7 +277,7 @@ function editPage() {
     e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, text: text.value, hotkey, enter: enter.checked })) close();
   } },
     h("div.two", h("label", "Назва", title), h("label", "Папка", folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].map((f) => h("option", { value: f }))))),
-    h("label", "Що надіслати в чат", text), h("div.rowed", h("span.hint", "Кожен рядок окреме повідомлення. Вставити:"), h("div.chips", ["{ім'я}", "{посада}", "{жетон}", "{час}", "{дата}"].map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add("\n[пауза 2]\n") }, "[пауза 2]"))),
+    h("label", "Що надіслати в чат", text), h("div.rowed", h("span.hint", "Кожен рядок окреме повідомлення. Вставити:"), h("div.chips", ["{ім'я}", "{жетон}", "{час}", "{дата}"].map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add("\n[пауза 2]\n") }, "[пауза 2]"))),
     h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = k; }), h("p.hint", "Будь-яка кнопка клавіатури чи миші або дві разом. Поки ви пишете в чаті гри, такі бінди мовчать. Кнопку, якою ви керуєте в грі, краще не брати: гра її теж побачить.")),
     h("label.check", enter, "Надсилати одразу. Без позначки текст лишиться в чаті, і Enter натиснете ви"),
     h("div.rowed", h("button.btn", "Зберегти"), h("button.btn.second", { type: "button", onclick: close }, "Скасувати"), b.id && remove)));
@@ -373,7 +373,7 @@ function reader(L) {
 function profilePage() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
   return h("section.page", h("div.head", h("h1", "Профіль")), h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
-    h("p.hint", "Ці дані підставляються в бінди замість {ім'я}, {посада} та {жетон}."), field("name", "Ім'я в грі", "Іван Коваль"), h("div.two", field("rank", "Посада або звання", "сержант"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
+    h("p.hint", "Ці дані підставляються в бінди замість {ім'я} та {жетон}."), h("div.two", field("name", "Ім'я в грі", "Іван Коваль"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
     h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Після виходу бінди залишаться на цьому комп'ютері.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
 }
 /** What a person changed on top of the look. The wallpaper decides the colour of the text, so it is always readable. */

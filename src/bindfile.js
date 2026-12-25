@@ -7,7 +7,7 @@ import { packed } from "./shop.js";
 export const FILE_LIMIT = 2_000_000;
 const BINDS_MAX = 500;
 
-/** The text of the file: the binds of one folder or of all. The person's own name, rank and badge never go there. */
+/** The text of the file: the binds of one folder or of all. The person's own name and badge never go there. */
 export function toFile(binds, folder = "") {
   const folders = folder ? [folder] : [...new Set(binds.map((b) => b.folder))];
   return `${JSON.stringify({ app: "Dodatok", kind: "binds", version: 1, binds: packed(binds, folders) }, null, 2)}\n`;

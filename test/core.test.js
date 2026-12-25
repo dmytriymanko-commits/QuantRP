@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STARTER, cleanBind, fill, missing, steps } from "../src/binds.js";
+import { STARTER, cleanBind, fill, missing, withoutRank, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
 import { fileName, fromFile, toFile } from "../src/bindfile.js";
 import { install, packed } from "../src/shop.js";
@@ -16,8 +16,13 @@ import { createSender } from "../src/sender.js";
 
 const at = new Date(2026, 11, 5, 9, 7);
 test("fills the profile, the time and any apostrophe", () => {
-  assert.equal(fill("{посада} {ім’я}, {Жетон}, {час} {дата} {хтось}", { name: "Іван Коваль", rank: "сержант", badge: "77" }, at), "сержант Іван Коваль, 77, 09:07 05.12.2026 {хтось}");
-  assert.deepEqual(missing("{ім'я} {посада} {час}", { rank: "x" }), ["ім'я"]);
+  assert.equal(fill("{ім’я}, {Жетон}, {час} {дата} {хтось}", { name: "Іван Коваль", badge: "77" }, at), "Іван Коваль, 77, 09:07 05.12.2026 {хтось}");
+  assert.deepEqual(missing("{ім'я} {жетон} {час}", { badge: "7" }), ["ім'я"]);
+  assert.equal(withoutRank("Вітаю, {посада} {ім'я}, жетон 7", "сержант $&"), "Вітаю, сержант $& {ім'я}, жетон 7");
+  const gone = (t) => withoutRank(t);
+  assert.deepEqual(["Вітаю, {посада} {ім'я}, жетон", "{посада}, {ім'я}", "Це {ім'я}, {Посада}.\nдалі", "{ім'я}, {посада}", "я {посада}, чую", "{посада}\nпривіт", "без"].map(gone),
+    ["Вітаю, {ім'я}, жетон", "{ім'я}", "Це {ім'я}.\nдалі", "{ім'я}", "я чую", "\nпривіт", "без"]);
+  assert.equal(cleanBind({ text: "Я {посада} {ім'я}" }).bind.text, "Я {ім'я}"); assert.ok(!STARTER.some((b) => /посада/.test(b.text)));
 });
 test("splits a bind into messages and pauses", () => {
   assert.deepEqual(steps("/me стоїть\n\n[пауза 1,5]\n  добре  "), [{ say: "/me стоїть" }, { wait: 1500 }, { say: "добре" }]);

@@ -5,7 +5,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FILE_LIMIT, fileName, fromFile, toFile } from "./bindfile.js";
-import { STARTER, cleanBind, missing } from "./binds.js";
+import { STARTER, cleanBind, missing, withoutRank } from "./binds.js";
 import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
 import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
@@ -27,6 +27,11 @@ if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(star
 
 async function start() {
   const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }), (e) => { console.error("save:", e.message); note("Не вдалося зберегти зміни на диск. Перевірте, чи є на ньому місце.", "error"); });
+  // Up to 1.2.4 the profile held a rank: what the person wrote there moves into the texts of their binds.
+  for (const p of Object.values(store.data.people ?? {})) if (p.profile && "rank" in p.profile) {
+    for (const b of p.binds ?? []) b.text = withoutRank(b.text, p.profile.rank ?? "") || b.text;
+    delete p.profile.rank; store.save();
+  }
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   const site = createSite({ url: SITE });
@@ -43,7 +48,7 @@ async function start() {
   /** This person's binds and profile. */
   function mine() {
     if (!user) throw new Error("not signed in");
-    return store.data.people[user.id] ??= { profile: { name: "", rank: "", badge: "" }, binds: STARTER.map((b) => ({ enter: true, ...b, id: randomUUID() })), newsRead: "" };
+    return store.data.people[user.id] ??= { profile: { name: "", badge: "" }, binds: STARTER.map((b) => ({ enter: true, ...b, id: randomUUID() })), newsRead: "" };
   }
 
   // ---- What the tablet shows
@@ -276,7 +281,7 @@ async function start() {
     shopShare: ({ id, faction, title, about, folders }) => site.shop(secretNow(), "", "POST", { id: id || undefined, faction, title, about, binds: packed(mine().binds, folders) }),
     shopDelete: (id) => site.shop(secretNow(), `/${Number(id)}`, "DELETE"),
     saveProfile(p) {
-      mine().profile = Object.fromEntries(["name", "rank", "badge"].map((k) => [k, String(p[k] ?? "").trim().slice(0, 60)]));
+      mine().profile = Object.fromEntries(["name", "badge"].map((k) => [k, String(p[k] ?? "").trim().slice(0, 60)]));
       store.save(); push();
     },
     set(key, value) {

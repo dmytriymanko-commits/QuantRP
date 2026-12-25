@@ -70,6 +70,7 @@ svg.i { width: calc(19px * var(--icons, 1)); height: calc(19px * var(--icons, 1)
 .bulb { width: .5rem; height: .5rem; border-radius: 50%; background: var(--off); } .fresh .bulb { background: #35d46a; animation: bulb 1.4s ease-in-out infinite; }
 @keyframes bulb { 0%, 100% { opacity: .25; } 50% { opacity: 1; box-shadow: 0 0 .5rem .12rem #35d46a; } }
 .me { display: flex; flex-direction: column; align-items: center; gap: .3rem; width: 100%; padding: .4rem .5rem; border: 0; border-radius: calc(14px * var(--r)); background: none; text-align: center; cursor: pointer; }
+.me[aria-current] { background: var(--tile); }
 .me span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; } .me small { display: block; color: var(--soft); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; }
 .face { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--lift); font-weight: 600; object-fit: cover; }
 
