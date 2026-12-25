@@ -222,19 +222,25 @@ async function start() {
 
   // ---- Laws and rules
   let reading = Promise.resolve();
-  /** Once a day; when the forum did not open, again in half an hour. */
-  const booksOnTime = () => { for (const [name, b] of Object.entries(books)) if (Laws.isDue(b.library.data.checkedAt) && Date.now() - b.lastTry > BOOK_AGAIN) checkBook(name); };
+  /** The administrator asked everybody to read this book, and this computer has not done it yet. */
+  const asked = (name) => { const at = user?.refresh?.[name]; return at && at !== books[name].library.data.asked ? at : 0; };
+  /** The laws once a day, the rules once a week; when the forum did not open, again in half an hour. */
+  const booksOnTime = () => { for (const [name, b] of Object.entries(books)) {
+    const at = asked(name), due = (name === "rules" ? Laws.isWeekDue : Laws.isDue)(b.library.data.checkedAt);
+    if ((at && at !== b.tried) || ((at || due) && Date.now() - b.lastTry > BOOK_AGAIN)) checkBook(name);
+  } };
   /** The books are read one after another, so the forum gets one page at a time. */
   function checkBook(name, withPerson = false) {
     const book = Object.hasOwn(books, name) && books[name];
     if (!book || book.state.busy || !user) return;
-    book.lastTry = Date.now();
+    book.lastTry = Date.now(); book.tried = user.refresh?.[name];
     Object.assign(book.state, { busy: true, problem: "", done: 0, total: 0 }); push();
     reading = reading.then(() => readBook(name, book, withPerson)).catch((e) => console.error("book:", e));
   }
   async function readBook(name, { library, forum, state }, withPerson) {
     const news = [], called = name === "rules" ? "Правила сервера" : "Законодавча база";
     let ids = [], missed = 0;
+    const answers = user?.refresh?.[name];
     try {
       for await (const step of forum.read({ withPerson })) {
         if (step.list) { ids = step.list; state.total = ids.length; push(); continue; }
@@ -245,6 +251,7 @@ async function start() {
       }
       for (const title of Laws.finish(library.data, ids)) news.push(["gone", { title }]);
       if (missed) state.problem = "part";
+      library.data.asked = answers;
       sys("forum", `${called}: тем ${ids.length}, змін ${news.length}${missed ? `, не прочитано ${missed}` : ""}`);
     } catch (e) { console.error(`${name}:`, e.message); state.problem = e instanceof NeedsPerson ? "person" : "offline"; sys("forumFailed", `${called}: ${state.problem === "person" ? "форум просить підтвердити, що це людина" : e.message}`); }
     library.save(); state.busy = false; push();
@@ -277,7 +284,7 @@ async function start() {
       if (!user) return;
       if (now?.blocked !== undefined) return shut(now.blocked);
       if (!now) { leave(); return note(T("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз."), "error"); }
-      if (JSON.stringify(now) !== JSON.stringify(user)) { user = store.data.session.user = now; store.save(); push(); }
+      if (JSON.stringify(now) !== JSON.stringify(user)) { user = store.data.session.user = now; store.save(); push(); booksOnTime(); }
     } catch (e) { console.error("site:", e.message); /* Without the internet the person stays in. */ }
   }
 
@@ -377,6 +384,11 @@ async function start() {
       const r = await site.api(secretNow(), `admin/news/${encodeURIComponent(version)}`, "DELETE");
       if (r.error || !user) return r;
       user = store.data.session.user = { ...user, hidden: [...new Set([...(user.hidden ?? []), String(version)])] }; store.save(); push();
+      return r;
+    },
+    async refreshAll(name) {
+      const r = await site.api(secretNow(), `admin/refresh/${encodeURIComponent(name)}`, "POST", {});
+      if (!r.error) { await confirmSession(); booksOnTime(); }
       return r;
     },
     kick: (id) => site.api(secretNow(), `admin/kick/${encodeURIComponent(id)}`, "POST", {}),

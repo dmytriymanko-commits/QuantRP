@@ -49,8 +49,8 @@ const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new
 const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: "binder" };
 // The books from the forum are shown the same way. What is open and looked for in the other one waits on the shelf.
 const BOOKS = {
-  laws: { count: T("Законів зі змінами"), search: T("Пошук у законодавчій базі"), choose: T("Оберіть закон зліва"), loading: T("Завантажую законодавчу базу"), none: T("Законів ще немає"), fresh: T("Це новий закон."), gone: T("Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку.") },
-  rules: { count: T("Правил зі змінами"), search: T("Пошук у правилах сервера"), choose: T("Оберіть правила зліва"), loading: T("Завантажую правила сервера"), none: T("Правил ще немає"), fresh: T("Це нові правила."), gone: T("Ці правила прибрали з форуму. Після ознайомлення вони зникнуть зі списку.") },
+  laws: { count: T("Законів зі змінами"), often: T("Планшет звіряє тексти з форумом щодня о 00:01. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився»."), search: T("Пошук у законодавчій базі"), choose: T("Оберіть закон зліва"), loading: T("Завантажую законодавчу базу"), none: T("Законів ще немає"), fresh: T("Це новий закон."), gone: T("Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку.") },
+  rules: { count: T("Правил зі змінами"), often: T("Планшет звіряє правила з форумом раз на тиждень. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився»."), search: T("Пошук у правилах сервера"), choose: T("Оберіть правила зліва"), loading: T("Завантажую правила сервера"), none: T("Правил ще немає"), fresh: T("Це нові правила."), gone: T("Ці правила прибрали з форуму. Після ознайомлення вони зникнуть зі списку.") },
 };
 const EMPTY = { law: null, query: "", hit: -1, lawText: null, found: { found: [], counts: {}, total: 0 } }, shelf = {};
 let book = "laws", { lawText, found } = EMPTY;
@@ -431,7 +431,7 @@ function lawsPage() {
   fillList();
   const sync = L.busy ? (L.total ? T`Перевіряю: ${L.done} з ${L.total}` : T("Перевіряю форум")) : L.checkedAt ? T`Звірено ${when.format(L.checkedAt)}` : T("Ще не звірено");
   const inGame = !ALONE && h("div.ingame", h("span", T("Відкривати в грі")), capture(state.settings.lawsKey, state.settings.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true }));
-  return h("section.laws", h("div.index", input, total, items, inGame, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkBook", book), disabled: L.busy, title: T("Звірити з форумом зараз"), "aria-label": T("Звірити з форумом зараз") }, icon("refresh")))), reader(L));
+  return h("section.laws", h("div.index", input, total, items, inGame, h("div.sync", h("span", sync))), reader(L));
 }
 /** The ranges of the open text where the search hits, paragraph by paragraph. Removed words do not count. */
 function hitRanges(text, words) {
@@ -450,7 +450,7 @@ function reader(L) {
     : L.problem === "offline" ? h("div.alert", h("p", T("Не вдалося прочитати форум. Планшет спробує ще раз за пів години.")), h("button.btn", { onclick: () => call("checkBook", book) }, T("Спробувати зараз")))
       : L.problem === "part" ? h("div.alert", h("p", T("Кілька тем прочитати не вдалося, для них показано попередній текст."))) : null;
   if (!lawText) return h("div.reader", h("div.blank", trouble, h("h1", L.list.length ? BOOKS[book].choose : L.busy ? BOOKS[book].loading : BOOKS[book].none),
-    h("p.hint", L.list.length ? T("Планшет звіряє тексти з форумом щодня о 00:01. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився».") : T("Перше завантаження з форуму триває кілька хвилин. Планшетом уже можна користуватися."))));
+    h("p.hint", L.list.length ? BOOKS[book].often : T("Перше завантаження з форуму триває кілька хвилин. Планшетом уже можна користуватися."))));
   const text = h("div.law.scroll", lawText.paragraphs.map((p) => h("p", p.map(([k, v]) => k === "=" ? v : h(k === "+" ? "ins" : "del", v)))));
   const where = h("span", { role: "status" }), finds = h("div.finds", where, h("button.tool", { onclick: () => seek(-1), title: T("Попередній збіг (Shift+Enter)"), "aria-label": T("Попередній збіг") }, icon("up")), h("button.tool", { onclick: () => seek(1), title: T("Наступний збіг (Enter)"), "aria-label": T("Наступний збіг") }, icon("down")));
   let places = [], now = -1;
@@ -629,6 +629,16 @@ function interfaceTab() {
     row(T("Повернути початковий вигляд"), T("Скине все, що ви змінили в цьому розділі, крім обраного вигляду."), h("button.btn.second", { type: "button", onclick: () => call("plainInterface") }, T("Скинути"))),
   ];
 }
+/** Only for the administrator: reads the forum anew on everybody's computer. */
+function forumTab() {
+  const line = (name, title, often) => {
+    const L = state[name], now = L.busy ? (L.total ? T`Перевіряю: ${L.done} з ${L.total}` : T("Перевіряю форум")) : L.problem ? T("Форум не прочитано, планшет спробує ще раз.") : L.checkedAt ? T`У вас звірено ${when.format(L.checkedAt)}` : T("Ще не звірено");
+    const go = h("button.btn", { type: "button", disabled: L.busy, onclick: async () => { go.disabled = true; if (await ask("refreshAll", name)) say(T("Готово. Програми всіх користувачів звіряться з форумом.")); go.disabled = false; } }, T("Оновити для всіх"));
+    return row(title, `${often} ${now}`, go);
+  };
+  return [h("p.hint", T("Кнопка оновлює тексти в усіх користувачів: у тих, хто онлайн, приблизно за хвилину, в інших під час запуску.")),
+    line("laws", T("Законодавча база"), T("Сама оновлюється щодня о 00:01.")), line("rules", T("Правила сервера"), T("Самі оновлюються раз на тиждень, у понеділок о 00:01."))];
+}
 function settingsPage() {
   const s = state.settings, u = state.update;
   const seconds = (v) => T`${(v / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 })} с`;
@@ -638,7 +648,7 @@ function settingsPage() {
   const UPDATE = { none: T("Нові версії завантажуються самі."), latest: T("У вас найновіша версія."), loading: T`Завантажую версію ${u.version}.`, ready: T`Версія ${u.version} готова. Вона встановиться сама, коли ви не граєте.`, failed: T("Не вдалося перевірити оновлення. Планшет спробує ще раз.") };
   const add = h("button.link", { type: "button", onclick: async () => { add.textContent = T("Перейдіть у вікно гри"); const r = await ask("addGame"); if (r.name) say(T`Додано ${r.name}.`); render(true); } }, T("Додати іншу програму"));
   const tab = (id, name) => h("button", { type: "button", "aria-pressed": String(at.tab === id), onclick: () => { at.tab = id; render(true); } }, name);
-  return h("section.page", h("div.head", h("h1", T("Налаштування"))), h("div.tabs", tab("interface", T("Інтерфейс")), tab("game", T("Клавіші та гра"))), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : [
+  return h("section.page", h("div.head", h("h1", T("Налаштування"))), h("div.tabs", tab("interface", T("Інтерфейс")), tab("game", T("Клавіші та гра")), state.user.admin && tab("forum", T("Оновлення з форуму"))), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : at.tab === "forum" && state.user.admin ? forumTab() : [
     row(T("Показати або приховати планшет"), null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), { clear: false, everywhere: true })), row(T("Увімкнути або вимкнути біндер"), T("Діє в грі та коли планшет відкрито."), capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k), { everywhere: true })),
     row(T("Відкрити закони в грі"), T("Окреме вікно поверх гри, лише для читання законів і правил."), capture(s.lawsKey, s.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true })),
     row(T("Клавіша чату в грі"), null, chat), row(T("Як вводити текст"), T("Якщо в чаті бракує літер, спробуйте інший спосіб."), mode),
@@ -663,7 +673,7 @@ function newsPage() {
 
 const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, rules: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update, at.tab === "forum" && [state.laws, state.rules]], news: () => state.news };
 let drawn;
 function render(force) {
   dress(state.settings);

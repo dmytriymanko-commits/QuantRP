@@ -7,6 +7,9 @@ const kyiv = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" });
 const dayOf = (at) => kyiv.format(at - 60_000);
 /** The forum is read once a day, at 00:01 in Kyiv; whoever had the program closed then reads it at the next start. */
 export const isDue = (checkedAt, now = Date.now()) => !checkedAt || dayOf(checkedAt) !== dayOf(now);
+/** The rules change seldom, so they are read once a week, from Monday 00:01. */
+const weekOf = (at) => { const day = Date.parse(dayOf(at)) / 86_400_000; return Math.floor((day + 3) / 7); };
+export const isWeekDue = (checkedAt, now = Date.now()) => !checkedAt || weekOf(checkedAt) !== weekOf(now);
 
 export const emptyLaws = () => ({ topics: {}, checkedAt: 0 });
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);

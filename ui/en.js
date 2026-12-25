@@ -1,6 +1,18 @@
 // The English of the program. The key is the Ukrainian text as it stands in the code; {} is a place for a value.
 // A test fails when a text has no English here.
 export const EN = {
+  "Оновив для всіх з форуму": "Refreshed from the forum for everyone",
+  "Планшет звіряє правила з форумом раз на тиждень. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився».": "The tablet checks the rules against the forum once a week. Changes stay coloured until you press “I have read it”.",
+  "Оновлення з форуму": "Forum updates",
+  "Форум не прочитано, планшет спробує ще раз.": "The forum was not read; the tablet will try again.",
+  "У вас звірено {}": "Checked here {}",
+  "Готово. Програми всіх користувачів звіряться з форумом.": "Done. Everyone's program will check the forum.",
+  "Оновити для всіх": "Refresh for everyone",
+  "Кнопка оновлює тексти в усіх користувачів: у тих, хто онлайн, приблизно за хвилину, в інших під час запуску.": "The button refreshes the texts for all users: in about a minute for those online, at the next start for the others.",
+  "Сама оновлюється щодня о 00:01.": "Refreshes by itself every day at 00:01.",
+  "Самі оновлюються раз на тиждень, у понеділок о 00:01.": "Refresh by themselves once a week, on Monday at 00:01.",
+  "Правила раз на тиждень": "Rules once a week",
+  "Правила сервера тепер звіряються з форумом раз на тиждень, а законодавча база, як і раніше, щодня о 00:01. Якщо на форумі щось змінилося раніше, адміністратор може оновити тексти одразу в усіх.": "The server rules are now checked against the forum once a week, and the laws, as before, every day at 00:01. If something changes on the forum earlier, the administrator can refresh the texts for everyone at once.",
   "Логи користувача": "User logs",
   "Логи Dodatok": "Dodatok logs",
   "Показати давніші": "Show older",
@@ -239,7 +251,6 @@ export const EN = {
   "Звірено {}": "Checked {}",
   "Ще не звірено": "Not checked yet",
   "Відкривати в грі": "Open in the game",
-  "Звірити з форумом зараз": "Check against the forum now",
   "Форум просить підтвердити, що ви людина. Відкриється вікно форуму: пройдіть перевірку, далі планшет упорається сам.": "The forum asks you to confirm that you are human. Its window will open: pass the check, and the tablet does the rest.",
   "Відкрити форум": "Open the forum",
   "Не вдалося прочитати форум. Планшет спробує ще раз за пів години.": "Could not read the forum. The tablet will try again in half an hour.",

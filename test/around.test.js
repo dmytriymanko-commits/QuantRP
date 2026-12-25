@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isDue } from "../src/laws.js";
+import { isDue, isWeekDue } from "../src/laws.js";
 import { NEWS } from "../src/news.js";
 import { codeOf, createSite, keyOf, newSecret } from "../src/site.js";
 import { ACTS, SERVER, SYSTEM, actOf, createJournal, movesOf, scrub } from "../src/journal.js";
@@ -113,4 +113,8 @@ test("the journal names acts, without texts of binds, the profile or ideas", () 
   assert.deepEqual(movesOf(before, before), []); assert.deepEqual(movesOf(before, { page: "binder", news: true, books: before.books }), [["page", "Що нового?"]]);
   assert.deepEqual(movesOf(before, { page: "laws", edit: { text: "ТАЄМНИЦЯ" }, books: { laws: { law: "2", query: "арешт" } } }, () => "Кодекс"), [["law", "«Кодекс»"], ["search", "Законодавча база: арешт"]]);
   assert.equal(scrub("ENOENT C:\\Users\\Іван Коваль\\x".replace(" Коваль", "")), "ENOENT ~\\x");
+});
+test("the rules are read once a week, from Monday 00:01 in Kyiv", () => {
+  const due = (a, b) => isWeekDue(Date.parse(a), Date.parse(b));
+  assert.ok(isWeekDue(0)); assert.ok(!due("2026-12-21T00:01:05+02:00", "2026-12-28T00:00:59+02:00")); assert.ok(due("2026-12-27T23:50:00+02:00", "2026-12-28T00:01:00+02:00")); assert.ok(due("2026-12-22T10:00:00+02:00", "2027-01-05T10:00:00+02:00"));
 });
