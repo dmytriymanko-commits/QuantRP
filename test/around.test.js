@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDue } from "../src/laws.js";
 import { NEWS } from "../src/news.js";
 import { codeOf, createSite, keyOf, newSecret } from "../src/site.js";
+import { EN } from "../ui/en.js";
+import { CORNERS, LISTS, LOOKS, NAVS } from "../ui/looks.js";
+import { T, setLang } from "../ui/lang.js";
 import { openStore } from "../src/store.js";
 import { PENS, WALLS, contrast, inkOn, interfaceValue, penOn } from "../ui/looks.js";
 
@@ -54,4 +58,33 @@ test("the interface keeps only values that make sense, and text stays readable o
     assert.ok(contrast(inkOn(wall), wall) >= 4, wall);
     for (const pen of PENS) assert.ok(contrast(penOn(pen, wall), wall) >= 3, `${pen} on ${wall}`);
   }
+});
+
+test("every text has its English, with the same places for values", () => {
+  const dirs = ["../src/", "../ui/"], keys = NEWS.flatMap((n) => [n.title, n.text]);
+  for (const list of [LOOKS.map((l) => l.name), Object.values(NAVS), Object.values(LISTS), Object.values(CORNERS), ["Інше"]]) keys.push(...list);
+  for (const dir of dirs) for (const f of readdirSync(new URL(dir, import.meta.url))) {
+    if (!f.endsWith(".js") || f === "en.js" || f === "lang.js") continue;
+    const source = readFileSync(new URL(dir + f, import.meta.url), "utf8");
+    for (const [, text] of source.matchAll(/\bT\(("(?:[^"\\]|\\.)*")\)/g)) keys.push(JSON.parse(text));
+    // In a template the values may hold templates of their own, so the braces are counted.
+    for (const { index } of source.matchAll(/\bT`/g)) {
+      let key = "", i = index + 2;
+      while (source[i] !== "`") {
+        if (source.startsWith("${", i)) { let deep = 1; i += 2; while (deep) { if (source[i] === "{") deep++; if (source[i] === "}") deep--; i++; } key += "{}"; }
+        else key += source[i++];
+      }
+      keys.push(key);
+    }
+  }
+  assert.ok(keys.length > 300);
+  assert.deepEqual(keys.filter((k) => !Object.hasOwn(EN, k)), []);
+  for (const [k, v] of Object.entries(EN)) { assert.equal(v.split("{}").length, k.split("{}").length, k); assert.ok(!/[а-яіїєґ]/i.test(v.replace("“Підключити”", "")), v); }
+  setLang("en"); assert.equal(T`Версія ${"2"}`, "Version 2"); assert.equal(T("Зберегти"), "Save"); setLang("uk"); assert.equal(T`Версія ${"2"}`, "Версія 2");
+});
+test("the laws are read once a day, at 00:01 in Kyiv", () => {
+  const at = (s) => Date.parse(s);
+  assert.ok(isDue(0)); assert.ok(!isDue(at("2026-12-26T00:01:05+02:00"), at("2026-12-26T23:59:00+02:00")));
+  assert.ok(!isDue(at("2026-12-26T12:00:00+02:00"), at("2026-12-27T00:00:59+02:00"))); assert.ok(isDue(at("2026-12-26T12:00:00+02:00"), at("2026-12-27T00:01:00+02:00")));
+  assert.ok(isDue(at("2026-07-01T23:50:00+03:00"), at("2026-07-02T00:01:00+03:00")));
 });

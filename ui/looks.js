@@ -1,5 +1,6 @@
 // The looks a person chooses from. The colours are in looks.css; here is how each one is laid out:
 // nav: a column with names, a narrow rail of icons, or a dock at the bottom; binds: tiles, rows or small tiles.
+import { T } from "./lang.js";
 export const LOOKS = [
   { id: "ember", name: "Жар", nav: "side", binds: "tiles" },
   { id: "glass", name: "Скло", nav: "dock", binds: "tiles" },
@@ -42,7 +43,7 @@ export function wear(settings, id) {
 }
 /** Saves the whole interface under a name; the same name is written over. Returns the name, or "" when there is no room. */
 export function keepInterface(settings, name) {
-  const saved = settings.saved ?? [], base = lookOf(settings.look).name;
+  const saved = settings.saved ?? [], base = T(lookOf(settings.look).name);
   let title = String(name ?? "").trim().slice(0, 30);
   for (let n = 1; !title; n++) if (!saved.some((s) => s.name === `${base} ${n}`)) title = `${base} ${n}`;
   const at = saved.findIndex((s) => s.name === title);

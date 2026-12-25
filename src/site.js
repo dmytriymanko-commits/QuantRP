@@ -2,6 +2,7 @@
 // and from then on the site answers whose tablet this is. The address the browser opens holds only the secret's hash.
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { T } from "../ui/lang.js";
 
 export const newSecret = () => randomBytes(32).toString("base64url");
 export const keyOf = (secret) => createHash("sha256").update(secret).digest("base64url");
@@ -31,9 +32,9 @@ export function createSite({ url, version = "", using = () => false, fetch = glo
       if (answer.status === 204) return {};
       const data = await answer.json();
       if (answer.ok) return data;
-      if (typeof data.error === "string" && answer.status !== 401) return { error: data.error };
+      if (typeof data.error === "string" && answer.status !== 401) return { error: T(data.error) };
     } catch (e) { console.error("site:", e.message); }
-    return { error: answer?.status === 401 ? "Сайт не впізнав планшет. Увійдіть на сайті ще раз." : "Сайт не відповідає. Перевірте інтернет і спробуйте ще раз." };
+    return { error: answer?.status === 401 ? T("Сайт не впізнав планшет. Увійдіть на сайті ще раз.") : T("Сайт не відповідає. Перевірте інтернет і спробуйте ще раз.") };
   }
   return {
     who, api,
@@ -47,7 +48,7 @@ export function createSite({ url, version = "", using = () => false, fetch = glo
         await sleep(every, undefined, { signal }).catch(() => {});
       }
       if (signal.aborted) return null;
-      throw new Error(trouble ? "Сайт не відповідає. Перевірте інтернет і спробуйте ще раз." : "Час на підключення вийшов. Спробуйте ще раз.");
+      throw new Error(trouble ? T("Сайт не відповідає. Перевірте інтернет і спробуйте ще раз.") : T("Час на підключення вийшов. Спробуйте ще раз."));
     },
   };
 }

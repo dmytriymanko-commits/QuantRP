@@ -206,3 +206,8 @@ test("only the categories a person made stay, and no bind is lost", () => {
   assert.deepEqual(names([b("LSPD", "Кайданки"), b("LSPD", "Моє"), b("Загальні", "Рація")]), ["LSPD", "LSPD", ""]);
   assert.ok(STARTER.every((x) => x.folder === ""));
 });
+
+test("the marks work in English too", () => {
+  assert.equal(fill("{name}, {badge}", { name: "Ann", badge: "7" }), "Ann, 7"); assert.deepEqual(missing("{badge}", {}), ["жетон"]);
+  assert.deepEqual(steps("a\n[pause 2]\nb")[1], { wait: 2000 });
+});

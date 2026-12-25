@@ -16,17 +16,18 @@ import { install, packed } from "./shop.js";
 import { codeOf, createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
+import { LANGS, T, setLang } from "../ui/lang.js";
 import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 };
-const JSON_ONLY = [{ name: "Профіль біндів", extensions: ["json"] }];
-const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 60_000;
+const jsonOnly = () => [{ name: T("Профіль біндів"), extensions: ["json"] }];
+const LAWS_AGAIN = 30 * 60_000, SITE_EVERY = 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
 async function start() {
-  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }), (e) => { console.error("save:", e.message); note("Не вдалося зберегти зміни на диск. Перевірте, чи є на ньому місце.", "error"); });
+  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }), (e) => { console.error("save:", e.message); note(T("Не вдалося зберегти зміни на диск. Перевірте, чи є на ньому місце."), "error"); });
   // Up to 1.2.4 the profile held a rank: what the person wrote there moves into the texts of their binds.
   for (const p of Object.values(store.data.people ?? {})) if (p.profile && "rank" in p.profile) {
     for (const b of p.binds ?? []) b.text = withoutRank(b.text, p.profile.rank ?? "") || b.text;
@@ -35,6 +36,7 @@ async function start() {
   for (const p of Object.values(store.data.people ?? {})) if (!p.ownFolders) { p.binds = ownFolders(p.binds ?? []); p.ownFolders = true; store.save(); }
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
+  setLang(settings.lang);
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
   let user = store.data.session?.user ?? null, signing = null, win, lawsWin, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
@@ -108,7 +110,7 @@ async function start() {
   function openLaws() {
     const appear = () => { lawsWin.show(); lawsWin.setAlwaysOnTop(true, "screen-saver"); lawsWin.moveTop(); lawsWin.focus(); };
     if (lawsWin && !lawsWin.isDestroyed()) return appear();
-    lawsWin = makeWindow(LAWS_SIZE, "lawsPlace", "Законодавча база", "laws");
+    lawsWin = makeWindow(LAWS_SIZE, "lawsPlace", T("Законодавча база"), "laws");
     lawsWin.once("ready-to-show", appear);
     lawsWin.on("close", (event) => { if (!quitting && user) { event.preventDefault(); hideLaws(); } });
   }
@@ -125,10 +127,10 @@ async function start() {
 
   function trayMenu() {
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "Показати або приховати планшет", accelerator: settings.showKey, click: toggle },
-      { label: "Біндер увімкнено", type: "checkbox", checked: settings.on, click: () => power() },
-      { label: "Поверх інших вікон", type: "checkbox", checked: settings.onTop, click: pin },
-      { type: "separator" }, { label: "Вийти з програми", click: () => app.quit() },
+      { label: T("Показати або приховати планшет"), accelerator: settings.showKey, click: toggle },
+      { label: T("Біндер увімкнено"), type: "checkbox", checked: settings.on, click: () => power() },
+      { label: T("Поверх інших вікон"), type: "checkbox", checked: settings.onTop, click: pin },
+      { type: "separator" }, { label: T("Вийти з програми"), click: () => app.quit() },
     ]));
   }
 
@@ -159,7 +161,7 @@ async function start() {
     if (watched.has(hotkey)) actions[hotkey]?.();
   }
   function takenKeys(except) {
-    const taken = { [settings.showKey]: "показати або приховати планшет", [settings.powerKey]: "увімкнути або вимкнути біндер", [settings.lawsKey]: "відкрити закони в грі" };
+    const taken = { [settings.showKey]: T("показати або приховати планшет"), [settings.powerKey]: T("увімкнути або вимкнути біндер"), [settings.lawsKey]: T("відкрити закони в грі") };
     for (const b of mine().binds) if (b.hotkey && b.id !== except) taken[b.hotkey] = `«${b.title}»`;
     delete taken[""]; delete taken[except];
     return taken;
@@ -175,15 +177,19 @@ async function start() {
     const bind = user && settings.on && mine().binds.find((b) => b.id === id);
     if (!bind) return;
     const empty = missing(bind.text, mine().profile);
-    if (empty.length) return note(`Заповніть у профілі: ${empty.join(", ")}.`, "error", "profile");
-    if (keyboard.needsAdmin()) return note("Гру запущено від імені адміністратора, тому Windows не пропускає текст. Перезапустіть біндер так само.", "error", "settings");
+    if (empty.length) return note(T`Заповніть у профілі: ${empty.map((name) => T(name)).join(", ")}.`, "error", "profile");
+    if (keyboard.needsAdmin()) return note(T("Гру запущено від імені адміністратора, тому Windows не пропускає текст. Перезапустіть біндер так само."), "error", "settings");
     await sender.send(bind, mine().profile, settings);
   }
 
   // ---- Laws
   const forum = createForum(process.env.BINDER_FORUM ? { listUrl: process.env.BINDER_FORUM, gap: 50, patience: 4000 } : {});
+  let lastTry = 0;
+  /** Once a day; when the forum did not open, again in half an hour. */
+  const lawsOnTime = () => { if (Laws.isDue(library.data.checkedAt) && Date.now() - lastTry > LAWS_AGAIN) checkLaws(); };
   async function checkLaws(withPerson = false) {
     if (lawState.busy || !user) return;
+    lastTry = Date.now();
     Object.assign(lawState, { busy: true, problem: "", done: 0, total: 0 }); push();
     const news = [];
     let ids = [], missed = 0;
@@ -202,8 +208,8 @@ async function start() {
     if (news.length) announce(news);
   }
   function announce(news) {
-    const title = news.length === 1 ? { new: "Новий закон", changed: "Змінився закон", gone: "Закон прибрали з форуму" }[news[0][0]] : `Змінилися закони: ${news.length}`;
-    const text = news.slice(0, 3).map(([, t]) => t.title).join(", ") + (news.length > 3 ? " та інші" : "");
+    const title = news.length === 1 ? { new: T("Новий закон"), changed: T("Змінився закон"), gone: T("Закон прибрали з форуму") }[news[0][0]] : T`Змінилися закони: ${news.length}`;
+    const text = news.slice(0, 3).map(([, t]) => t.title).join(", ") + (news.length > 3 ? T(" та інші") : "");
     const go = news.length === 1 && news[0][1].id ? `law:${news[0][1].id}` : "laws";
     note(`${title}. ${text}`, "law", go);
     if (!settings.notifyLaws || !Notification.isSupported()) return;
@@ -217,7 +223,7 @@ async function start() {
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
   function leave() { sender.stop(); user = null; lawsWin?.destroy(); lawsWin = null; store.data.session = null; store.save(); hotkeys(); push(); }
-  function shut(reason) { leave(); note(`Адміністратор закрив вам доступ до Dodatok.${reason ? ` Причина: ${reason}` : ""}`, "error"); }
+  function shut(reason) { leave(); note(T`Адміністратор закрив вам доступ до Dodatok.${reason ? T` Причина: ${reason}` : ""}`, "error"); }
   async function confirmSession() {
     if (!user) return;
     const secret = secretNow();
@@ -226,7 +232,7 @@ async function start() {
       const now = await site.who(secret);
       if (!user) return;
       if (now?.blocked !== undefined) return shut(now.blocked);
-      if (!now) { leave(); return note("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз.", "error"); }
+      if (!now) { leave(); return note(T("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз."), "error"); }
       if (JSON.stringify(now) !== JSON.stringify(user)) { user = store.data.session.user = now; store.save(); push(); }
     } catch (e) { console.error("site:", e.message); /* Without the internet the person stays in. */ }
   }
@@ -236,6 +242,11 @@ async function start() {
     state: () => snapshot(),
     hide, pin, hideLaws,
     quit: () => app.quit(),
+    language(to) {
+      if (!Object.hasOwn(LANGS, to) || to === settings.lang) return;
+      settings.lang = to; setLang(to); store.save(); trayMenu();
+      for (const w of windows()) w.webContents.reload();
+    },
     async signIn() {
       signing?.abort();
       const secret = newSecret(), mineNow = signing = new AbortController();
@@ -245,7 +256,7 @@ async function start() {
         const who = await site.wait(secret, { signal: mineNow.signal });
         if (!who) return;
         if (who.blocked !== undefined) return shut(who.blocked);
-        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); checkLaws();
+        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); lawsOnTime();
       } catch (e) { return { error: e.message }; }
       finally { if (signing === mineNow) signing = null; push(); }
     },
@@ -257,8 +268,8 @@ async function start() {
     power: () => power(),
     async fire(id) {
       if (sender.running() === id) return sender.stop();
-      if (!settings.on) return { error: "Біндер вимкнено. Увімкніть його кнопкою вгорі." };
-      if (!await keyboard.focusGame()) return { error: "Гру не знайдено. Відкрийте Quant RP, а потім поверніться до планшета." };
+      if (!settings.on) return { error: T("Біндер вимкнено. Увімкніть його кнопкою вгорі.") };
+      if (!await keyboard.focusGame()) return { error: T("Гру не знайдено. Відкрийте Quant RP, а потім поверніться до планшета.") };
       await fire(id);
     },
     stop: () => sender.stop(),
@@ -273,25 +284,25 @@ async function start() {
     choosing(on) { choosing = Boolean(on); hotkeys(true); },
     hotkey(codes, except, everywhere) {
       const got = hotkeyFrom(codes, everywhere);
-      if (opensChat(got.hotkey, settings.chatKey)) return { error: `Клавіша ${settings.chatKey} відкриває чат гри. Оберіть іншу.` };
+      if (opensChat(got.hotkey, settings.chatKey)) return { error: T`Клавіша ${settings.chatKey} відкриває чат гри. Оберіть іншу.` };
       const by = got.hotkey && takenKeys(except)[got.hotkey];
-      return by ? { error: `Ця клавіша вже зайнята: ${by}.` } : got;
+      return by ? { error: T`Ця клавіша вже зайнята: ${by}.` } : got;
     },
     async bindsSave(folder) {
       const text = toFile(mine().binds, folder);
-      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: "Зберегти профіль біндів", defaultPath: join(app.getPath("documents"), fileName(folder)), filters: JSON_ONLY });
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: T("Зберегти профіль біндів"), defaultPath: join(app.getPath("documents"), fileName(folder)), filters: jsonOnly() });
       if (canceled || !filePath) return { canceled: true };
-      try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося зберегти файл. Оберіть інше місце." }; }
+      try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося зберегти файл. Оберіть інше місце.") }; }
       return { name: basename(filePath) };
     },
     async bindsLoad() {
-      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Завантажити профіль біндів", properties: ["openFile"], filters: JSON_ONLY });
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: T("Завантажити профіль біндів"), properties: ["openFile"], filters: jsonOnly() });
       if (canceled || !filePaths[0]) return { canceled: true };
       let text;
       try {
-        if ((await stat(filePaths[0])).size > FILE_LIMIT) return { error: "Файл завеликий для профілю біндів." };
+        if ((await stat(filePaths[0])).size > FILE_LIMIT) return { error: T("Файл завеликий для профілю біндів.") };
         text = await readFile(filePaths[0], "utf8");
-      } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося прочитати файл." }; }
+      } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося прочитати файл.") }; }
       const me = mine(), { binds, ...done } = fromFile(text, me.binds, { taken: takenKeys(), chatKey: settings.chatKey });
       if (done.error) return done;
       me.binds = binds; store.save(); hotkeys(true); push();
@@ -347,11 +358,11 @@ async function start() {
       }
       else if (key === "order") { if (!Array.isArray(value) || value.length > 20 || !value.every((v) => typeof v === "string" && /^[a-z]{1,20}$/.test(v))) return; settings.order = value; }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
-      else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: `Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
+      else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: T("Оберіть одну літеру.") }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: T`Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
       else if (["showKey", "powerKey", "lawsKey"].includes(key)) {
         if (!value && key === "showKey") return;
         const by = value && takenKeys(settings[key])[value];
-        if (by) return { error: `Ця клавіша вже зайнята: ${by}.` };
+        if (by) return { error: T`Ця клавіша вже зайнята: ${by}.` };
         settings[key] = String(value);
       } else return;
       store.save(); hotkeys(true); trayMenu();
@@ -361,7 +372,7 @@ async function start() {
     },
     keepInterface(name) {
       const kept = keepInterface(settings, name);
-      if (!kept) return { error: "Збережено вже 12 інтерфейсів. Видаліть зайвий." };
+      if (!kept) return { error: T("Збережено вже 12 інтерфейсів. Видаліть зайвий.") };
       store.save(); push();
       return { name: kept };
     },
@@ -383,14 +394,14 @@ async function start() {
         store.save(); push();
         return { name };
       }
-      return { error: "Нічого не вибрано. Натисніть ще раз і за 10 секунд перейдіть у вікно гри." };
+      return { error: T("Нічого не вибрано. Натисніть ще раз і за 10 секунд перейдіть у вікно гри.") };
     },
     removeGame(name) { settings.games = settings.games.filter((g) => g !== name); store.save(); push(); },
     asAdmin() {
       app.releaseSingleInstanceLock();
       execFile("powershell.exe", ["-NoProfile", "-Command", "Start-Process -FilePath $env:BINDER_EXE -Verb RunAs"], { env: { ...process.env, BINDER_EXE: process.execPath }, windowsHide: true }, (e) => {
         if (!e) return app.quit();
-        app.requestSingleInstanceLock(); note("Windows не дала дозволу. Біндер працює, як і раніше.", "error");
+        app.requestSingleInstanceLock(); note(T("Windows не дала дозволу. Біндер працює, як і раніше."), "error");
       });
     },
     readNews() { mine().newsRead = NEWS[0].version; store.save(); push(); },
@@ -426,5 +437,5 @@ async function start() {
   hotkeys(true);
   setInterval(watchGame, 250); setInterval(watchKeys, 15);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
-  setTimeout(checkLaws, 5000); setInterval(() => checkLaws(), LAWS_EVERY);
+  setTimeout(() => { lawsOnTime(); setInterval(lawsOnTime, 20_000); }, 5000);
 }

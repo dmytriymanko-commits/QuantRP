@@ -1,6 +1,7 @@
 // What a bind is and what it turns into when it is sent. Nothing here touches the keyboard.
 
 import { opensChat } from "./hotkeys.js";
+import { T } from "../ui/lang.js";
 
 export const VARIABLES = ["ім'я", "жетон", "час", "дата"];
 const LIMIT = { title: 60, folder: 30, text: 4000 };
@@ -14,20 +15,24 @@ export function withoutRank(text, rank = "") {
   return text.replace(/,?[ \t]*\{\s*посада\s*\}(?=[ \t]*(?:[.!?;:)]|$))/gim, "").replace(/\{\s*посада\s*\}[ \t]*,?[ \t]*/gi, "");
 }
 
-/** Fills {ім'я}, {жетон}, {час} and {дата}. Unknown names in braces stay as they are. */
+/** The same marks in English. */
+const ENGLISH = { name: "ім'я", badge: "жетон", time: "час", date: "дата" };
+const markOf = (name) => { const n = plainName(name); return Object.hasOwn(ENGLISH, n) ? ENGLISH[n] : n; };
+
+/** Fills {ім'я}, {жетон}, {час} and {дата}, or {name}, {badge}, {time} and {date}. Unknown names in braces stay as they are. */
 export function fill(text, profile = {}, now = new Date()) {
   const values = {
     "ім'я": profile.name ?? "", "жетон": profile.badge ?? "",
     "час": `${two(now.getHours())}:${two(now.getMinutes())}`,
     "дата": `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()}`,
   };
-  return text.replace(/\{([^{}]+)\}/g, (whole, name) => values[plainName(name)] ?? whole);
+  return text.replace(/\{([^{}]+)\}/g, (whole, name) => values[markOf(name)] ?? whole);
 }
 
 /** The variables a text uses that the profile leaves empty. */
 export function missing(text, profile = {}) {
   const have = { "ім'я": profile.name, "жетон": profile.badge };
-  const used = [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => plainName(m[1]));
+  const used = [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => markOf(m[1]));
   return [...new Set(used.filter((name) => name in have && !have[name]?.trim()))];
 }
 
@@ -37,7 +42,7 @@ export function steps(text, profile, now) {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const pause = /^\[\s*пауза\s+(\d+(?:[.,]\d+)?)\s*\]$/i.exec(line);
+    const pause = /^\[\s*(?:пауза|pause)\s+(\d+(?:[.,]\d+)?)\s*\]$/i.exec(line);
     if (pause) out.push({ wait: Math.min(60, Number(pause[1].replace(",", "."))) * 1000 });
     else out.push({ say: fill(line, profile, now).replace(/\s+/g, " ").trim() });
   }
@@ -51,10 +56,10 @@ export function cleanBind(input, taken = {}, chatKey = "") {
     id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder),
     text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
   };
-  if (!steps(bind.text).some((s) => s.say)) return { error: "Напишіть хоча б один рядок, який піде в чат." };
+  if (!steps(bind.text).some((s) => s.say)) return { error: T("Напишіть хоча б один рядок, який піде в чат.") };
   if (!bind.title) bind.title = steps(bind.text).find((s) => s.say).say.slice(0, 40);
-  if (bind.hotkey && taken[bind.hotkey]) return { error: `Ця клавіша вже зайнята: ${taken[bind.hotkey]}.` };
-  if (opensChat(bind.hotkey, chatKey)) return { error: `Клавіша ${chatKey} відкриває чат гри. Оберіть іншу.` };
+  if (bind.hotkey && taken[bind.hotkey]) return { error: T`Ця клавіша вже зайнята: ${taken[bind.hotkey]}.` };
+  if (opensChat(bind.hotkey, chatKey)) return { error: T`Клавіша ${chatKey} відкриває чат гри. Оберіть іншу.` };
   return { bind };
 }
 

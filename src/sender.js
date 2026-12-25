@@ -1,5 +1,6 @@
 // Sends one bind at a time. The keyboard and the clock are given, so this works the same in tests.
 import { steps } from "./binds.js";
+import { T } from "../ui/lang.js";
 
 export function createSender({ keyboard, sleep, onState = () => {} }) {
   let running;
@@ -9,12 +10,12 @@ export function createSender({ keyboard, sleep, onState = () => {} }) {
     for (const [i, step] of job.steps.entries()) {
       if (step.wait) { await pause(job, step.wait); if (job.stopped) return; continue; }
       // Whatever the player opened in the meantime must not receive the text.
-      if (!keyboard.inGame()) return "Гра вже не на екрані, тож біндер зупинився.";
+      if (!keyboard.inGame()) return T("Гра вже не на екрані, тож біндер зупинився.");
       await keyboard.releaseModifiers(job.bind.hotkey);
       if (job.stopped) return;
       keyboard.press(settings.chatKey);
       await sleep(settings.openDelay);
-      if (!keyboard.inGame()) return "Гра вже не на екрані, тож біндер зупинився.";
+      if (!keyboard.inGame()) return T("Гра вже не на екрані, тож біндер зупинився.");
       await keyboard.write(step.say, settings.mode);
       await sleep(60);
       if (!job.bind.enter) return;
@@ -40,7 +41,7 @@ export function createSender({ keyboard, sleep, onState = () => {} }) {
       const job = running = { bind, steps: steps(bind.text, profile), stopped: false };
       onState({ id: bind.id });
       let problem;
-      job.done = type(job, settings).then((p) => { problem = p; }, (e) => { console.error(e); problem = "Не вдалося надіслати текст у гру."; });
+      job.done = type(job, settings).then((p) => { problem = p; }, (e) => { console.error(e); problem = T("Не вдалося надіслати текст у гру."); });
       await job.done;
       if (running === job) running = undefined;
       onState({ id: null, problem, left: !problem && !job.stopped && !bind.enter });

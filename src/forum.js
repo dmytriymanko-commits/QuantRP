@@ -1,5 +1,6 @@
 // Reads the laws from the public forum in an ordinary hidden browser window, slowly, page after page.
 // When the forum wants to check that a person is visiting, the window is shown and the person does it.
+import { T } from "../ui/lang.js";
 import { BrowserWindow, shell } from "electron";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pageKind, readList, readTopic, sameTopic } from "./forum-page.js";
@@ -16,7 +17,7 @@ export function createForum({ listUrl = LAWS_URL, gap = GAP, patience = 20_000 }
   function open() {
     if (win && !win.isDestroyed()) return win;
     win = new BrowserWindow({
-      show: false, width: 900, height: 700, title: "Форум Quant RP", autoHideMenuBar: true,
+      show: false, width: 900, height: 700, title: T("Форум Quant RP"), autoHideMenuBar: true,
       webPreferences: { partition: "persist:forum", sandbox: true, contextIsolation: true, backgroundThrottling: false },
     });
     win.webContents.setAudioMuted(true);

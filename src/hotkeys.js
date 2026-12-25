@@ -1,4 +1,5 @@
 // Which keys send a bind: any key or mouse button, or any two pressed together. Nothing here touches Windows.
+import { T } from "../ui/lang.js";
 
 /** The browser's name of a key: our name (Electron's, where it has one) and the Windows virtual key. */
 const KEYS = {
@@ -32,13 +33,13 @@ export function isGlobal(hotkey) {
 /** Turns pressed keys into one name, the same whichever was pressed first. `everywhere` asks for keys that also work outside the game. */
 export function hotkeyFrom(codes, everywhere = false) {
   if (!Array.isArray(codes) || !codes.length) return {};
-  if (codes.some((c) => /^Meta/.test(c))) return { error: "Клавіша Windows зайнята системою." };
+  if (codes.some((c) => /^Meta/.test(c))) return { error: T("Клавіша Windows зайнята системою.") };
   const names = [...new Set(codes.map((c) => Object.hasOwn(KEYS, c) ? KEYS[c][0] : ""))];
-  if (names.includes("")) return { error: "Цю кнопку планшет не розпізнає. Оберіть іншу." };
-  if (names.length > 2) return { error: "Оберіть одну кнопку або дві разом." };
+  if (names.includes("")) return { error: T("Цю кнопку планшет не розпізнає. Оберіть іншу.") };
+  if (names.length > 2) return { error: T("Оберіть одну кнопку або дві разом.") };
   const hotkey = [...MODIFIERS.filter((m) => names.includes(m)), ...names.filter((k) => !isModifier(k)).sort()].join("+");
-  if (["Alt+F4", "Alt+Space", "Alt+Tab"].includes(hotkey)) return { error: "Це поєднання зайняте Windows." };
-  if (everywhere && !isGlobal(hotkey)) return { error: "Для цієї дії підійде F1–F24, цифровий блок або будь-яка кнопка разом із Ctrl чи Alt." };
+  if (["Alt+F4", "Alt+Space", "Alt+Tab"].includes(hotkey)) return { error: T("Це поєднання зайняте Windows.") };
+  if (everywhere && !isGlobal(hotkey)) return { error: T("Для цієї дії підійде F1–F24, цифровий блок або будь-яка кнопка разом із Ctrl чи Alt.") };
   return { hotkey };
 }
 

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { cleanBind } from "./binds.js";
 import { knownHotkey, opensChat } from "./hotkeys.js";
+import { T } from "../ui/lang.js";
 
 /** What goes to the site: the texts and the keys, never the person's own profile. */
 export const packed = (binds, folders) => binds.filter((b) => folders.includes(b.folder)).map(({ folder, title, text, hotkey, enter }) => ({ folder, title, text, hotkey, enter: enter !== false }));
@@ -11,7 +12,7 @@ export function install(binds, set, { taken, chatKey }) {
   const kept = binds.filter((b) => b.from !== set.id), used = { ...taken };
   for (const b of binds) if (b.from === set.id) delete used[b.hotkey];
   const folders = new Set(kept.map((b) => b.folder));
-  let folder = String(set.title).trim().slice(0, 30) || "Магазин";
+  let folder = String(set.title).trim().slice(0, 30) || T("Магазин");
   for (let n = 2; folders.has(folder); n++) folder = `${String(set.title).trim().slice(0, 26)} ${n}`;
   let lost = 0;
   const added = set.binds.flatMap((raw) => {
