@@ -7,15 +7,17 @@
   --screen: color-mix(in srgb, var(--wall) var(--see), transparent);
   --soft: color-mix(in srgb, var(--ink) 66%, var(--wall)); --off: color-mix(in srgb, var(--ink) 34%, var(--wall)); --solid: color-mix(in srgb, var(--ink) 9%, var(--wall));
   --tile: color-mix(in srgb, var(--ink) 5%, transparent); --lift: color-mix(in srgb, var(--ink) 11%, transparent); --edge: color-mix(in srgb, var(--ink) 12%, transparent);
+  /* The names of the laws take a little of the look's colour, their text is the ink made softer: easy to tell apart, easy to read for long. */
+  --law-name: color-mix(in srgb, var(--pen) 58%, var(--ink)); --law-text: color-mix(in srgb, var(--ink) 82%, var(--wall)); --find: color-mix(in srgb, var(--pen) 34%, transparent);
   --on: var(--pen); --mark: color-mix(in srgb, var(--pen) 40%, transparent); --on-mark: var(--ink);
 }
 /* The game shows through. */
-[data-look=glass] { --wall: #26303f; --see: 80%; --ink: #fff; --pen: #ffffff; --on-pen: #1b2432; --r: 1.15; --font: Nunito, sans-serif; --big: 1.06; --mark: #3f7fa8; }
+[data-look=glass] { --wall: #26303f; --see: 80%; --ink: #fff; --pen: #ffffff; --on-pen: #1b2432; --r: 1.15; --font: Nunito, sans-serif; --big: 1.06; --mark: #3f7fa8; --law-name: #a9d6f2; }
 [data-look=day] { --scheme: light; --wall: #f6f7f9; --ink: #17202c; --pen: #1f63e0; --on-pen: #fff; --good: #1f9d55; --bad: #c2322b; --mark: #ffe08a; --frame: #dde1e7; }
 [data-look=patrol] { --wall: #111d36; --ink: #f1f5fc; --pen: #e8c15a; --on-pen: #1c1500; --r: .45; --pill: .1; --font: Montserrat, sans-serif; }
 [data-look=neon] { --wall: #160824; --ink: #fbf0ff; --pen: #ff5cf4; --on-pen: #24001f; --metal: #ff5cf4; --r: 1.1; --font: Comfortaa, sans-serif; }
-[data-look=ink] { --wall: #000000; --ink: #fff; --pen: #ffffff; --on-pen: #000; --r: .75; --big: 1.15; --mark: #fff; --on-mark: #000; }
-[data-look=terminal] { --wall: #07130a; --ink: #c4ffd1; --pen: #7dff9a; --on-pen: #042009; --bad: #ffb14a; --r: .12; --pill: .02; --font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; --big: .9; }
+[data-look=ink] { --wall: #000000; --ink: #fff; --pen: #ffffff; --on-pen: #000; --r: .75; --big: 1.15; --mark: #fff; --on-mark: #000; --law-name: #ecdcae; }
+[data-look=terminal] { --wall: #07130a; --ink: #c4ffd1; --pen: #7dff9a; --on-pen: #042009; --bad: #ffb14a; --r: .12; --pill: .02; --font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; --big: .9; --law-name: #ffdc93; }
 [data-look=pine] { --wall: #0b2a20; --ink: #fdf8ea; --pen: #ff6f61; --on-pen: #2b0603; --metal: #c9a552; --bad: #ffc0a8; --r: 1.1; --font: Nunito, sans-serif; --big: 1.06; }
 [data-look=sunset] { --wall: #34143f; --ink: #fff5ee; --pen: #ff9a5c; --on-pen: #33100a; --r: 1.25; --font: Montserrat, sans-serif; --head: Unbounded, sans-serif; --big: .82; }
 [data-look=carbon] { --wall: #18191c; --ink: #f5f5f6; --pen: #ff4650; --on-pen: #1d0002; --r: .3; --pill: .06; --head: Tektur, sans-serif; }

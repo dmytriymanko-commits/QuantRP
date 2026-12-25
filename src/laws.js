@@ -1,5 +1,6 @@
 // The library of laws: what the forum says now, and what this person has already read.
 import { compare, isChanged } from "./diff.js";
+import { hits, wordsOf } from "../ui/find.js";
 
 export const emptyLaws = () => ({ topics: {}, checkedAt: 0 });
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -54,15 +55,13 @@ export function read(laws, id) {
   return { id, title: t.title, url: t.url, kind: kindOf(t), changedAt: t.changedAt, paragraphs, changes: paragraphs.filter(isChanged).length };
 }
 
-const fold = (s) => s.toLocaleLowerCase("uk").replace(/[’ʼ`]/g, "'");
-/** Paragraphs that hold every word of the query, wherever they are. */
-export function search(laws, query, limit = 60) {
-  const terms = fold(query).split(/\s+/).filter(Boolean), found = [];
-  if (!terms.length) return found;
-  for (const { id, title } of list(laws)) for (const [at, text] of laws.topics[id].now.entries()) {
-    const low = fold(text);
-    if (terms.every((t) => low.includes(t))) found.push({ id, title, at, text });
-    if (found.length === limit) return found;
+/** Paragraphs that hold every word of the query, wherever they are: the first ones, and how many there are in each law. */
+export function search(laws, query, limit = 80) {
+  const words = wordsOf(query), found = [], counts = {};
+  if (words.length) for (const { id, title } of list(laws)) for (const [at, text] of laws.topics[id].now.entries()) {
+    if (!hits(text, words).length) continue;
+    counts[id] = (counts[id] ?? 0) + 1;
+    if (found.length < limit) found.push({ id, title, at, text });
   }
-  return found;
+  return { found, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
 }

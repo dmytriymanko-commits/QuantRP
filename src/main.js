@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { STARTER, cleanBind, hotkeyFrom, missing } from "./binds.js";
+import { STARTER, cleanBind, missing } from "./binds.js";
 import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
+import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
 import * as Laws from "./laws.js";
 import { NEWS } from "./news.js";
 import { createSender } from "./sender.js";
+import { install, packed } from "./shop.js";
 import { codeOf, createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
@@ -26,13 +28,14 @@ async function start() {
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   const site = createSite({ url: SITE });
   let user = store.data.session?.user ?? null, signing = null, win, tray, quitting = false, lastUse = Date.now();
-  let inGame = false, failedKeys = [], registered = "";
+  let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
   const lawState = { busy: false, problem: "", done: 0, total: 0 };
 
   const keyboard = process.platform === "win32"
     ? (await import("./keys.js")).createKeyboard({ games: () => settings.games, clipboard })
-    : { inGame: () => false, frontName: () => "", found: () => false, needsAdmin: () => false, focusGame: async () => false, press() {}, releaseModifiers: async () => {}, write: async () => {} };
-  const sender = createSender({ keyboard, sleep, onState: ({ problem }) => { if (problem) note(problem, "error"); push(); } });
+    : { inGame: () => false, frontName: () => "", found: () => false, down: () => new Set(), needsAdmin: () => false, focusGame: async () => false, press() {}, releaseModifiers: async () => {}, write: async () => {} };
+  const watcher = createWatcher();
+  const sender = createSender({ keyboard, sleep, onState: ({ problem, left }) => { if (left) watcher.chatLeftOpen(Date.now()); if (problem) note(problem, "error"); push(); } });
 
   /** This person's binds and profile. */
   function mine() {
@@ -100,15 +103,23 @@ async function start() {
     if (user && settings.on && inGame) for (const b of mine().binds) if (b.hotkey) wanted[b.hotkey] = () => fire(b.id);
     // While a new key is being chosen, the old ones must reach the form.
     if (choosing) for (const k of Object.keys(wanted)) delete wanted[k];
-    const now = Object.keys(wanted).join("|");
+    actions = wanted;
+    const own = Object.keys(wanted).filter(isGlobal), now = Object.keys(wanted).join("|");
     if (now === registered && !again) return;
     registered = now;
     globalShortcut.unregisterAll();
-    const failed = Object.entries(wanted).filter(([k, fn]) => { try { return !globalShortcut.register(k, fn); } catch { return true; } }).map(([k]) => k);
+    const failed = own.filter((k) => { try { return !globalShortcut.register(k, wanted[k]); } catch { return true; } });
+    // Keys Windows does not hold for the program are watched for while the game is in front, and the game sees them too.
+    watched = new Set(Object.keys(wanted).filter((k) => !isGlobal(k) || (inGame && failed.includes(k))));
     // Outside the game only two keys are tried, so what failed in the game stays known.
-    if (inGame || failed.length) failedKeys = failed;
+    if (inGame || failed.length) failedKeys = failed.filter((k) => !watched.has(k));
   }
   let choosing = false;
+  function watchKeys() {
+    if (!inGame || !watched.size) return;
+    const hotkey = watcher.step(keyboard.down(), Object.keys(actions), { chatKey: settings.chatKey, sending: Boolean(sender.running()), now: Date.now() });
+    if (watched.has(hotkey)) actions[hotkey]?.();
+  }
   function takenKeys(except) {
     const taken = { [settings.showKey]: "показати або приховати планшет", [settings.powerKey]: "увімкнути або вимкнути біндер" };
     for (const b of mine().binds) if (b.hotkey && b.id !== except) taken[b.hotkey] = `«${b.title}»`;
@@ -119,7 +130,7 @@ async function start() {
     const now = keyboard.inGame();
     if (now) lastUse = Date.now();
     if (now === inGame) return;
-    inGame = now; hotkeys(); push();
+    inGame = now; watcher.reset(); hotkeys(); push();
   }
 
   async function fire(id) {
@@ -210,19 +221,33 @@ async function start() {
     },
     stop: () => sender.stop(),
     saveBind(input) {
-      const me = mine(), { bind, error } = cleanBind(input, takenKeys(input.id));
+      const me = mine(), { bind, error } = cleanBind(input, takenKeys(input.id), settings.chatKey);
       if (error) return { error };
       const at = me.binds.findIndex((b) => b.id === bind.id);
-      if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else me.binds[at] = bind;
+      if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else me.binds[at] = { ...bind, from: me.binds[at].from };
       store.save(); hotkeys(true); push();
     },
     deleteBind(id) { const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
     choosing(on) { choosing = Boolean(on); hotkeys(true); },
-    hotkey(event, except) {
-      const got = hotkeyFrom(event);
+    hotkey(codes, except, everywhere) {
+      const got = hotkeyFrom(codes, everywhere);
+      if (opensChat(got.hotkey, settings.chatKey)) return { error: `Клавіша ${settings.chatKey} відкриває чат гри. Оберіть іншу.` };
       const by = got.hotkey && takenKeys(except)[got.hotkey];
       return by ? { error: `Ця клавіша вже зайнята: ${by}.` } : got;
     },
+    shop: () => site.shop(secretNow()),
+    shopSet: (id) => site.shop(secretNow(), `/${Number(id)}`),
+    async shopInstall(id) {
+      const secret = secretNow(), set = await site.shop(secret, `/${Number(id)}`);
+      if (set.error) return set;
+      const me = mine(), { binds, ...done } = install(me.binds, set, { taken: takenKeys(), chatKey: settings.chatKey });
+      me.binds = binds; store.save(); hotkeys(true); push();
+      site.shop(secret, `/${Number(id)}/take`, "POST");
+      return done;
+    },
+    shopUninstall(id) { const me = mine(); me.binds = me.binds.filter((b) => b.from !== id); store.save(); hotkeys(true); push(); },
+    shopShare: ({ id, faction, title, about, folders }) => site.shop(secretNow(), "", "POST", { id: id || undefined, faction, title, about, binds: packed(mine().binds, folders) }),
+    shopDelete: (id) => site.shop(secretNow(), `/${Number(id)}`, "DELETE"),
     saveProfile(p) {
       mine().profile = Object.fromEntries(["name", "rank", "badge"].map((k) => [k, String(p[k] ?? "").trim().slice(0, 60)]));
       store.save(); push();
@@ -238,7 +263,7 @@ async function start() {
         settings[key] = kept;
       }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
-      else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; settings.chatKey = value; }
+      else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: `Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
       else if (key === "showKey" || key === "powerKey") {
         if (!value && key === "showKey") return;
         const by = value && takenKeys(settings[key])[value];
@@ -306,7 +331,7 @@ async function start() {
   app.on("before-quit", () => { quitting = true; });
   app.on("will-quit", () => globalShortcut.unregisterAll());
   hotkeys(true);
-  setInterval(watchGame, 250);
+  setInterval(watchGame, 250); setInterval(watchKeys, 15);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
   setTimeout(checkLaws, 5000); setInterval(() => checkLaws(), LAWS_EVERY);
 }

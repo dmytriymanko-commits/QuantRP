@@ -115,15 +115,25 @@ input[type=checkbox] { appearance: none; flex: none; width: 46px; height: 28px; 
 input[type=range] { appearance: none; width: 200px; height: 6px; border-radius: 9px; background: var(--off); vertical-align: middle; } input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--pen); cursor: pointer; }
 output { display: inline-block; width: 3.6rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--soft); }
 
+/* The shop */
+.shop { display: inline-flex; align-items: center; gap: .45rem; min-height: 40px; padding: .3rem .9rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
+.tabs .n { margin-left: .4rem; opacity: .65; font-size: .85em; } .about { max-width: 70ch; margin-top: 8px; }
+.page > .hint + .binds, .about + .binds { margin-top: 14px; } .whole .bind { grid-template-rows: auto auto auto; align-content: start; min-height: auto; } .whole.binds { grid-auto-rows: max-content; } .bind .lines { display: block; overflow: visible; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.set-card { cursor: pointer; transition: background .15s; } .set-card:hover { background: var(--lift); } .set-card h2 .link { color: inherit; font: inherit; } .set-card .foot { gap: 10px; } .set-card .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.under { padding: 12px 0 16px; } .under .btn.danger { margin-left: auto; }
+
 /* Laws: the list on the left, the text on the right. What changed is in colour until the person has read it. */
 .laws { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
 .index { display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0; }
 .index input { margin-bottom: 10px; border-radius: calc(99px * var(--pill)); } .index ul { flex: 1; }
-.index li button { display: block; width: 100%; padding: .55rem .75rem; border: 0; border-radius: calc(13px * var(--r)); background: none; text-align: left; font-size: .9rem; line-height: 1.35; cursor: pointer; } .index li button[aria-current] { background: var(--tile); font-weight: 600; } .index li.hint { padding: .5rem .75rem; }
+.index li button { display: block; width: 100%; padding: .55rem .75rem; border: 0; border-radius: calc(13px * var(--r)); background: none; text-align: left; font-size: .9rem; line-height: 1.35; cursor: pointer; } .index .name, .reader header h1 { color: var(--law-name); } .index li button[aria-current] { background: var(--tile); font-weight: 600; } .index li.hint { padding: .5rem .75rem; }
 .index .mark { display: block; color: var(--pen); font-size: .8rem; font-weight: 600; } .index .found { display: block; margin-top: 2px; color: var(--soft); font-size: .82rem; font-weight: 400; }
 .sync { display: flex; align-items: center; justify-content: space-between; gap: .4rem; padding: 6px 2px 6px 12px; font-size: .82rem; color: var(--soft); }
 .reader { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; } .reader header { display: flex; align-items: baseline; gap: 1rem; padding: 20px 24px 12px; } .reader header h1 { flex: 1; font-size: 1.4rem; } .reader > .alert { margin: 12px 12px 0; }
-.law { flex: 1; padding: 0 24px 24px; user-select: text; } .law p { max-width: 76ch; margin-bottom: .75rem; line-height: 1.6; overflow-wrap: anywhere; } .law p.hit { background: rgb(120 170 230 / .28); border-radius: calc(8px * var(--r)); box-shadow: 0 0 0 5px rgb(120 170 230 / .28); }
+.law { flex: 1; color: var(--law-text); padding: 0 24px 24px; user-select: text; } .law p { max-width: 76ch; margin-bottom: .75rem; line-height: 1.6; overflow-wrap: anywhere; }
+.total { padding: 0 .75rem 8px; color: var(--soft); font-size: .82rem; } .index .group { display: flex; align-items: center; gap: .5rem; padding: .7rem .75rem .2rem; } .index .group h2 { flex: 1; color: var(--law-name); font-size: .88rem; } .index .group .count { margin: 0; background: var(--lift); color: var(--ink); }
+.found mark { border-radius: 3px; background: var(--find); color: var(--ink); font-weight: 600; } ::highlight(laws-found) { background: var(--find); } ::highlight(laws-here) { background: var(--pen); color: var(--on-pen); }
+.finds { display: flex; align-items: center; gap: 2px; align-self: center; color: var(--soft); font-size: .86rem; white-space: nowrap; } .finds .tool { width: 32px; height: 32px; }
 .law ins { padding: .05em .15em; background: var(--mark); color: var(--on-mark); text-decoration: none; border-radius: calc(5px * var(--r)); box-decoration-break: clone; -webkit-box-decoration-break: clone; } .law del { padding: .05em .15em; background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); border-radius: calc(5px * var(--r)); }
 .ack { display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 10px 10px 10px 18px; border-radius: calc(18px * var(--r)); background: var(--solid); } .ack p { flex: 1; font-size: .9rem; } .ack ins { padding: 0 .3em; border-radius: calc(5px * var(--r)); background: var(--mark); color: var(--on-mark); text-decoration: none; } .ack del { color: var(--bad); }
 .blank { display: grid; place-content: center; justify-items: start; gap: 10px; height: 100%; padding: 30px; max-width: 54ch; margin: auto; }
@@ -132,7 +142,8 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .gate { display: grid; grid-template-columns: 1fr 1.15fr; align-items: center; gap: 40px; height: 100%; padding: 10px 56px 40px; } .gate .logo { width: 190px; height: 190px; margin-bottom: 26px; } .gate .brand { font-size: 1.6rem; cursor: default; } .gate .brand small { font-size: 1.05rem; } .gate > div:not(.brand) { display: grid; gap: 16px; justify-items: start; } .gate h1 { font-size: 2.1rem; }
 .how { display: grid; gap: .6rem; padding-left: 1.4rem; list-style: decimal; } .how li::marker { color: var(--pen); font-weight: 600; } .code { display: block; margin-top: .3rem; font-size: 2rem; line-height: 1.2; letter-spacing: .14em; }
 
-.notes { position: absolute; right: 26px; top: 58px; z-index: 5; display: grid; gap: 8px; width: 350px; }
+/* Over the status line, so a note hides no button of the page. */
+.notes { position: absolute; left: 50%; top: 6px; translate: -50% 0; z-index: 5; display: grid; gap: 6px; width: 400px; }
 .note { display: block; width: 100%; padding: .8rem 1.1rem; border: 1px solid var(--edge); border-radius: calc(18px * var(--r)); background: var(--solid); box-shadow: 0 14px 34px rgb(0 0 0 / .45); text-align: left; font-size: .9rem; } button.note { cursor: pointer; } .note.error { color: var(--bad); }
 .beagle { position: absolute; bottom: -8px; left: -150px; width: 140px; z-index: 6; pointer-events: none; animation: run 3.4s linear both; } .beagle img { display: block; width: 100%; animation: hop .34s ease-in-out infinite alternate; }
 @keyframes run { to { left: 105%; } } @keyframes hop { from { translate: 0 0; rotate: -3deg; } to { translate: 0 -16px; rotate: 4deg; } }

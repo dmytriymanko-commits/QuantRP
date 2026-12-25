@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createKeyboard } from "../src/keys.js";
+import { createKeyboard, event, send } from "../src/keys.js";
 import { createSender } from "../src/sender.js";
 
 const out = join(mkdtempSync(join(tmpdir(), "typing-")), "out.txt"), script = `${out}.ps1`;
@@ -30,4 +30,9 @@ try {
   await sleep(800);
   assert.deepEqual(readFileSync(out, "utf8").trim().split("\n"), said);
   console.log("typed:", said);
+  assert.equal(keyboard.down().size, 0);
+  send([event("E")]); send([event("R")]); await sleep(60);
+  assert.deepEqual([...keyboard.down()].sort(), ["E", "R"], "sees two keys held together");
+  send([event("E", true), event("R", true)]); await sleep(60);
+  assert.equal(keyboard.down().size, 0);
 } finally { chat.kill(); }

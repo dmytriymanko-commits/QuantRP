@@ -19,8 +19,21 @@ export function createSite({ url, fetch = globalThis.fetch }) {
     if (typeof u.id !== "string" || typeof u.name !== "string" || !u.name) throw new Error("the site sent no person");
     return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "" };
   }
+  /** The shop of ready sets. Returns what the site sent, or {error} in words for the person. */
+  async function shop(secret, path = "", method = "GET", body) {
+    let answer;
+    try {
+      answer = await fetch(`${url}/binder/shop${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(20_000),
+        headers: { authorization: `Bearer ${secret}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      if (answer.status === 204) return {};
+      const data = await answer.json();
+      if (answer.ok) return data;
+      if (typeof data.error === "string" && answer.status !== 401) return { error: data.error };
+    } catch (e) { console.error("shop:", e.message); }
+    return { error: answer?.status === 401 ? "Сайт не впізнав планшет. Увійдіть на сайті ще раз." : "Магазин не відповідає. Перевірте інтернет і спробуйте ще раз." };
+  }
   return {
-    who,
+    who, shop,
     page: (secret) => `${url}/binder?key=${keyOf(secret)}`,
     forget: (secret) => ask(secret, "DELETE").then(() => {}, () => {}),
     /** Asks until the person agrees. A lost connection does not end the waiting, only `signal` or the time does. */

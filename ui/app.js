@@ -1,4 +1,5 @@
 import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, lookOf, penOn } from "./looks.js";
+import { hits, snippet, wordsOf } from "./find.js";
 const { call, onState, onNote } = window.binder;
 
 /** h("p.hint", {onclick}, "text", child): text is always text, never markup. */
@@ -19,7 +20,8 @@ const ICONS = {
   binder: "M4 7h16v10H4zM8.5 13.5h7", laws: "M12 5v14M8.5 19h7M5 8h14M5 8l-2.5 5.5h5zM19 8l-2.5 5.5h5z", profile: "M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 19.5c.6-3.2 3.4-5 7-5s6.4 1.8 7 5",
   gear: "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
   power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
-  play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5",
+  play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
+  cart: "M3.5 5H6l2 10h9.5l2-7.5H6.6M9.5 19.5h.01M16 19.5h.01",
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -28,7 +30,7 @@ function icon(name) {
 }
 const $ = (id) => document.getElementById(id);
 const plural = (n, one, few, many) => `${n} ${{ one, few }[new Intl.PluralRules("uk").select(n)] ?? many}`;
-const KEY = { num: "Num ", numadd: "Num +", numsub: "Num −", nummult: "Num ×", numdiv: "Num ÷", numdec: "Num ." };
+const KEY = { Mouse3: "Коліщатко", Mouse4: "Миша 4", Mouse5: "Миша 5", Up: "↑", Down: "↓", Left: "←", Right: "→", Space: "Пробіл", numadd: "Num +", numsub: "Num −", nummult: "Num ×", numdiv: "Num ÷", numdec: "Num ." };
 const keyName = (k) => KEY[k] ?? (/^num\d$/.test(k) ? `Num ${k[3]}` : k);
 const keysOf = (hotkey) => hotkey.split(/\+(?=.)/).map(keyName);
 const day = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", year: "numeric" });
@@ -36,7 +38,7 @@ const when = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", h
 const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
 
 let state = await call("state");
-const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface" };
+const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null };
 /** Runs a request and shows what went wrong. True when it went well. */
 async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
 
@@ -44,6 +46,7 @@ function say(text, kind = "info", go) {
   if (kind === "law" && at.page === "laws" && document.hasFocus() && !go?.startsWith("law:")) return;
   const note = h(go ? "button.note" : "div.note", go ? { onclick: () => { note.remove(); follow(go); } } : {}, text);
   note.classList.add(kind);
+  if (kind !== "law") document.querySelectorAll(".note.info, .note.error").forEach((n) => n.remove());
   while ($("notes").children.length > 2) $("notes").firstChild.remove();
   $("notes").append(note);
   setTimeout(() => note.remove(), kind === "law" ? 15_000 : 6000);
@@ -51,7 +54,7 @@ function say(text, kind = "info", go) {
 function follow(go) { if (go.startsWith("law:")) { at.page = "laws"; openLaw(go.slice(4)); } else open(go); }
 function open(page) {
   if (page === "laws") document.querySelectorAll(".note.law").forEach((n) => n.remove());
-  Object.assign(at, { page, edit: null }); if (page === "news") call("readNews"); render(true);
+  Object.assign(at, { page, edit: null, shop: null }); if (page === "news") call("readNews"); render(true);
 }
 
 // ---- Frame
@@ -93,7 +96,7 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["profile", "Профіль", "profile"]];
+const NAV = [["binder", "Біндер", "binder"], ["laws", "Законодавча база", "laws"], ["profile", "Профіль", "profile"]];
 let sideKey, side;
 function sidebar() {
   const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
@@ -142,29 +145,104 @@ function binderPage() {
     li.classList.toggle("live", live);
     return li;
   };
-  return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд")),
+  return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("div.rowed.push", h("button.shop", { onclick: openShop, title: "Готові профілі від інших гравців" }, icon("cart"), "Магазин"), h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд"))),
     !state.settings.on && h("div.alert", h("p", "Біндер вимкнено, клавіші в грі не діють."), h("button.btn", { onclick: () => call("power") }, "Увімкнути")),
     state.game.needsAdmin && h("div.alert", h("p", "Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст."), h("button.btn", { onclick: () => call("asAdmin") }, "Перезапустити біндер так само")),
     folders.length > 1 && h("div.tabs", tab("", "Усі"), folders.map((f) => tab(f, f))),
     shown.length ? h("ul.binds.scroll", shown.map(row)) : h("div.empty", h("p", "Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням.")));
 }
 
+// ---- The shop: ready sets of binds from other people, by faction
+const FACTIONS = ["EMS", "FIB", "USSS", "GOV", "BCSD", "NG", "LSPD", "Інше"];
+let shop = { list: null, error: "", version: 0 };
+async function openShop() {
+  at.shop = { faction: at.shop?.faction ?? "" }; at.edit = null; shop.error = ""; render(true);
+  const r = await call("shop");
+  if (Array.isArray(r)) shop.list = r; else shop.error = r?.error ?? "Магазин не відповідає.";
+  shop.version++; render();
+}
+const sure = (label, question, act, kind = "btn.second") => {
+  const b = h(`button.${kind}`, { type: "button", onclick: async () => {
+    if (b.dataset.sure) return act();
+    b.dataset.sure = "1"; b.textContent = question; setTimeout(() => { delete b.dataset.sure; b.textContent = label; }, 4000);
+  } }, label);
+  return b;
+};
+const setLine = (s) => `${s.author}, ${plural(s.count, "бінд", "бінди", "біндів")}${s.takes ? `, встановили ${plural(s.takes, "людина", "людини", "людей")}` : ""}`;
+function shopPage() {
+  const S = at.shop, list = shop.list ?? [], back = () => { if (S.set || S.draft) { S.set = S.draft = null; render(true); } else { at.shop = null; render(true); } };
+  const head = (title, ...rest) => h("div.head", h("div.rowed", h("button.tool", { onclick: back, title: "Назад", "aria-label": "Назад" }, icon("back")), h("h1", title)), ...rest);
+  if (S.draft) return shareForm(S.draft, head, back);
+  if (S.set) {
+    const s = S.set, have = state.binds.some((b) => b.from === s.id);
+    const get = async () => {
+      const r = await call("shopInstall", s.id);
+      if (r?.error) return say(r.error, "error");
+      state = await call("state");
+      say(`Додано ${plural(r.added, "бінд", "бінди", "біндів")} у папку «${r.folder}».${r.lost ? ` Без клавіші: ${r.lost}, бо її вже зайнято.` : ""}`);
+      at.shop = null; at.folder = r.folder; render(true);
+    };
+    return h("section.page", head(s.title, have ? sure("Встановити ще раз", "Замінити ваші зміни?", get) : h("button.btn", { onclick: get }, "Встановити")),
+      h("p.hint", `${s.faction}. ${setLine(s)}. Оновлено ${day.format(s.at)}`), s.about && h("p.about", s.about),
+      h("ul.binds.scroll.whole", s.binds.map((b) => h("li.bind", h("h2", b.title), h("p.lines", b.text), h("div.foot", h("div.keys", b.hotkey ? keysOf(b.hotkey).map((k) => h("kbd.key", k)) : h("span.key.none", "Без клавіші")))))),
+      (have || s.mine || s.canDelete) && h("div.rowed.under", have && h("button.btn.second", { onclick: async () => { await call("shopUninstall", s.id); say("Профіль прибрано з біндера."); } }, "Прибрати з біндера"),
+        s.mine && h("button.btn.second", { onclick: () => { S.draft = s; render(true); } }, "Оновити в магазині"),
+        s.canDelete && sure("Видалити з магазину", "Точно видалити?", async () => { if (await ask("shopDelete", s.id)) { S.set = null; openShop(); } }, "btn.danger")));
+  }
+  const tab = (f, label) => { const n = list.filter((s) => !f || s.faction === f).length; return h("button", { "aria-pressed": String(S.faction === f), onclick: () => { S.faction = f; render(true); } }, label, n > 0 && h("span.n", String(n))); };
+  const shown = list.filter((s) => !S.faction || s.faction === S.faction);
+  const look = async (s) => { const r = await call("shopSet", s.id); if (r?.error) return say(r.error, "error"); S.set = r; render(true); };
+  return h("section.page", head("Магазин", h("button.btn", { onclick: () => { S.draft = { faction: S.faction }; render(true); } }, icon("plus"), "Викласти свій профіль")),
+    h("div.tabs", tab("", "Усі"), FACTIONS.map((f) => tab(f, f))),
+    shop.error ? h("div.alert", h("p", shop.error), h("button.btn", { onclick: openShop }, "Спробувати ще раз"))
+      : !shop.list ? h("p.hint", "Відкриваю магазин")
+        : shown.length ? h("ul.binds.scroll", shown.map((s) => h("li.bind.set-card", { onclick: () => look(s) }, h("h2", h("button.link", { onclick: (e) => { e.stopPropagation(); look(s); } }, s.title)), h("p", s.about || "Без опису"),
+          h("div.foot", h("span.hint", setLine(s)), state.binds.some((b) => b.from === s.id) ? h("span.key", "Встановлено") : h("span.key", s.faction)))))
+          : h("div.empty", h("p", S.faction ? `Для ${S.faction === "Інше" ? "цього розділу" : S.faction} профілів ще немає. Викладіть свій, і він з'явиться тут першим.` : "Магазин ще порожній. Викладіть свій профіль, і він з'явиться тут першим.")));
+}
+function shareForm(d, head, back) {
+  const folders = [...new Set(state.binds.map((b) => b.folder))];
+  const faction = h("select", { required: true }, h("option", { value: "", selected: !d.faction }, "Оберіть"), FACTIONS.map((f) => h("option", { value: f, selected: f === d.faction }, f)));
+  const title = h("input", { value: d.title ?? "", maxlength: "60", required: true, placeholder: "Патруль і трафік-стоп" }), about = h("input", { value: d.about ?? "", maxlength: "300", placeholder: "Для кого і що всередині" });
+  const boxes = folders.map((f) => { const c = h("input", { type: "checkbox", value: f }); c.checked = folders.length === 1; return c; });
+  return h("section.page", head(d.id ? "Оновити профіль" : "Викласти свій профіль"), h("form.form.scroll", { onsubmit: async (e) => {
+    e.preventDefault();
+    const r = await call("shopShare", { id: d.id, faction: faction.value, title: title.value, about: about.value, folders: boxes.filter((c) => c.checked).map((c) => c.value) });
+    if (r?.error) return say(r.error, "error");
+    say(d.id ? "Профіль оновлено." : "Профіль у магазині. Його вже бачать усі."); at.shop = { faction: faction.value }; openShop();
+  } },
+    h("div.two", h("label", "Фракція", faction), h("label", "Назва профілю", title)), h("label", "Опис", about),
+    h("div.field", "Які папки викласти", folders.length ? folders.map((f, i) => h("label.check", boxes[i], h("span", f, " ", h("span.hint", plural(state.binds.filter((b) => b.folder === f).length, "бінд", "бінди", "біндів"))))) : h("p.hint", "У вас ще немає біндів.")),
+    h("p.hint", "Усі побачать тексти, клавіші та ваше ім'я на сайті. Дані з «Профілю» (ім'я в грі, посада, жетон) не викладаються: замість {ім'я} кожен побачить своє."),
+    h("div.rowed", h("button.btn", d.id ? "Оновити" : "Викласти"), h("button.btn.second", { type: "button", onclick: back }, "Скасувати"))));
+}
+
 let capturing;
-/** A button that takes the next pressed key. */
-function capture(value, except, onpick, clear = true) {
-  let hotkey = value ?? "";
+const MOUSE = { 1: "Mouse3", 3: "Mouse4", 4: "Mouse5" };
+/** A button that takes one pressed key or two pressed together; they count once a finger is lifted. `everywhere`: the key must work outside the game too. */
+function capture(value, except, onpick, { clear = true, everywhere = false } = {}) {
+  let hotkey = value ?? "", down = [];
   const b = h("button.capture", { type: "button" }), off = h("button.link", { type: "button", onclick: () => { hotkey = ""; draw(); onpick(""); } }, "Прибрати");
-  const draw = (now) => { b.classList.toggle("now", Boolean(now)); b.replaceChildren(...(now ? ["Натисніть клавіші, Esc скасує"] : hotkey ? keysOf(hotkey).flatMap((k) => [h("kbd.key", k), " "]) : ["Обрати клавішу"])); off.hidden = !hotkey || !clear; };
-  const stop = () => { if (capturing !== stop) return; capturing = null; removeEventListener("keydown", key, true); removeEventListener("blur", stop); call("choosing", false); draw(); };
-  const key = async (e) => {
+  const draw = (now) => { b.classList.toggle("now", Boolean(now)); b.replaceChildren(...(now ? ["Натисніть одну кнопку або дві разом"] : hotkey ? keysOf(hotkey).flatMap((k) => [h("kbd.key", k), " "]) : ["Обрати клавішу"])); off.hidden = !hotkey || !clear; };
+  const EVENTS = { keydown: press, keyup: lift, mousedown: press, mouseup: lift, blur: stop };
+  function stop() { if (capturing !== stop) return; capturing = null; for (const [name, fn] of Object.entries(EVENTS)) removeEventListener(name, fn, true); call("choosing", false); draw(); }
+  function press(e) {
+    if (e.type === "mousedown" && !MOUSE[e.button]) return stop();
     e.preventDefault(); e.stopPropagation();
     if (e.code === "Escape") return stop();
-    const { code, ctrlKey, altKey, shiftKey, metaKey } = e;
-    const r = await call("hotkey", { code, ctrlKey, altKey, shiftKey, metaKey }, except);
+    const code = MOUSE[e.button] ?? e.code;
+    if (!e.repeat && !down.includes(code)) down.push(code);
+  }
+  async function lift(e) {
+    e.preventDefault(); e.stopPropagation();
+    const codes = down; down = [];
+    if (!codes.length) return;
+    const r = await call("hotkey", codes, except, everywhere);
+    if (capturing !== stop) return;
     if (r.error) return say(r.error, "error");
     if (r.hotkey) { const before = hotkey; hotkey = r.hotkey; stop(); if (await onpick(hotkey) === false) { hotkey = before; draw(); } }
-  };
-  b.addEventListener("click", () => { capturing?.(); capturing = stop; call("choosing", true); addEventListener("keydown", key, true); addEventListener("blur", stop); draw(true); });
+  }
+  b.addEventListener("click", () => { capturing?.(); down = []; capturing = stop; call("choosing", true); for (const [name, fn] of Object.entries(EVENTS)) addEventListener(name, fn, true); draw(true); });
   draw();
   return h("div.rowed", b, off);
 }
@@ -181,7 +259,7 @@ function editPage() {
   } },
     h("div.two", h("label", "Назва", title), h("label", "Папка", folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].map((f) => h("option", { value: f }))))),
     h("label", "Що надіслати в чат", text), h("div.rowed", h("span.hint", "Кожен рядок окреме повідомлення. Вставити:"), h("div.chips", ["{ім'я}", "{посада}", "{жетон}", "{час}", "{дата}"].map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add("\n[пауза 2]\n") }, "[пауза 2]"))),
-    h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = k; })),
+    h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = k; }), h("p.hint", "Будь-яка кнопка клавіатури чи миші або дві разом. Поки ви пишете в чаті гри, такі бінди мовчать. Кнопку, якою ви керуєте в грі, краще не брати: гра її теж побачить.")),
     h("label.check", enter, "Надсилати одразу. Без позначки текст лишиться в чаті, і Enter натиснете ви"),
     h("div.rowed", h("button.btn", "Зберегти"), h("button.btn.second", { type: "button", onclick: close }, "Скасувати"), b.id && remove)));
 }
@@ -190,34 +268,83 @@ function editPage() {
 const MARK = { new: "Новий закон", changed: "Є зміни", gone: "Прибрано з форуму" };
 let lawText = null;
 async function openLaw(id, hit = -1) { at.law = id; at.hit = hit; lawText = await call("law", id); render(true); }
-let found = [];
+let found = { found: [], counts: {}, total: 0 }, seek = () => {};
+const ALL = "laws-found", HERE = "laws-here";
 function lawsPage() {
   const L = state.laws;
-  const input = h("input", { type: "search", value: at.query, placeholder: "Пошук у законах", "aria-label": "Пошук у законах" });
-  const items = h("ul.scroll");
-  const fillList = () => items.replaceChildren(...(at.query.trim() ? found.length ? found.map((f) => h("li", h("button", { onclick: () => openLaw(f.id, f.at) }, f.title, h("span.found", f.text.length > 130 ? `${f.text.slice(0, 130)}…` : f.text)))) : [h("li.hint", "Нічого не знайдено.")]
-    : L.list.map((l) => h("li", h("button", { onclick: () => openLaw(l.id), "aria-current": at.law === l.id && "true" }, l.title, l.kind && h("span.mark", MARK[l.kind]))))));
-  input.addEventListener("input", async () => { const q = at.query = input.value; const r = q.trim() ? await call("searchLaws", q) : []; if (q === at.query) { found = r; fillList(); } });
+  const input = h("input", { type: "search", value: at.query, placeholder: "Слово, число чи символ", "aria-label": "Пошук у законодавчій базі", title: "Enter: наступний збіг, Shift+Enter: попередній" });
+  const items = h("ul.scroll"), total = h("p.total", { role: "status" });
+  const marked = (text) => h("span.found", snippet(text, wordsOf(at.query)).map(([hit, t]) => hit ? h("mark", t) : t));
+  const fillList = () => {
+    const words = at.query.trim();
+    total.hidden = !words;
+    total.textContent = found.total ? `Знайдено ${plural(found.total, "місце", "місця", "місць")}${found.total > found.found.length ? `, тут перші ${found.found.length}` : ""}` : "Нічого не знайдено";
+    let last;
+    items.replaceChildren(...(words ? found.found.flatMap((f) => [
+      f.id !== last && h("li.group", h("h2", f.title), h("span.count", String(found.counts[last = f.id]))),
+      h("li", h("button", { onclick: () => openLaw(f.id, f.at), "aria-current": at.law === f.id && at.hit === f.at && "true" }, marked(f.text)))]).filter(Boolean)
+      : L.list.map((l) => h("li", h("button.name", { onclick: () => openLaw(l.id), "aria-current": at.law === l.id && "true" }, l.title, l.kind && h("span.mark", MARK[l.kind]))))));
+  };
+  input.addEventListener("input", async () => {
+    const q = at.query = input.value; at.hit = -1;
+    const r = await call("searchLaws", q);
+    if (q !== at.query) return;
+    found = r; fillList(); seek(0);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !found.total) return;
+    e.preventDefault();
+    if (!lawText || !found.counts[lawText.id]) { const f = found.found[0]; openLaw(f.id, f.at); } else seek(e.shiftKey ? -1 : 1);
+  });
   fillList();
   const sync = L.busy ? (L.total ? `Перевіряю: ${L.done} з ${L.total}` : "Перевіряю форум") : L.checkedAt ? `Звірено ${when.format(L.checkedAt)}` : "Ще не звірено";
-  return h("section.laws", h("div.index", input, items, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: "Звірити з форумом зараз", "aria-label": "Звірити з форумом зараз" }, icon("refresh")))), reader(L));
+  return h("section.laws", h("div.index", input, total, items, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: "Звірити з форумом зараз", "aria-label": "Звірити з форумом зараз" }, icon("refresh")))), reader(L));
+}
+/** The ranges of the open text where the search hits, paragraph by paragraph. Removed words do not count. */
+function hitRanges(text, words) {
+  return [...text.children].flatMap((p) => {
+    const nodes = [], walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let whole = "";
+    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("del")) { nodes.push([whole.length, walk.currentNode]); whole += walk.currentNode.data; }
+    const spot = (i, end) => { const [from, node] = nodes.findLast(([from]) => end ? from < i : from <= i); return [node, i - from]; };
+    const ranges = hits(whole, words).map(([a, b]) => { const r = new Range(); r.setStart(...spot(a)); r.setEnd(...spot(b, true)); return r; });
+    return ranges.length ? [{ p, ranges }] : [];
+  });
 }
 function reader(L) {
+  CSS.highlights.delete(ALL); CSS.highlights.delete(HERE); seek = () => {};
   const trouble = L.problem === "person" ? h("div.alert", h("p", "Форум просить підтвердити, що ви людина. Відкриється вікно форуму: пройдіть перевірку, далі планшет упорається сам."), h("button.btn", { onclick: () => call("checkLawsWithPerson") }, "Відкрити форум"))
     : L.problem === "offline" ? h("div.alert", h("p", "Не вдалося прочитати форум. Планшет спробує ще раз за пів години."), h("button.btn", { onclick: () => call("checkLaws") }, "Спробувати зараз"))
       : L.problem === "part" ? h("div.alert", h("p", "Кілька законів прочитати не вдалося, для них показано попередній текст.")) : null;
   if (!lawText) return h("div.reader", h("div.blank", trouble, h("h1", L.list.length ? "Оберіть закон зліва" : L.busy ? "Завантажую законодавчу базу" : "Законів ще немає"),
     h("p.hint", L.list.length ? "Планшет звіряє тексти з форумом кожні пів години. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився»." : "Перше завантаження з форуму триває кілька хвилин. Планшетом уже можна користуватися.")));
   const text = h("div.law.scroll", lawText.paragraphs.map((p) => h("p", p.map(([k, v]) => k === "=" ? v : h(k === "+" ? "ins" : "del", v)))));
-  if (at.hit >= 0) {
+  const where = h("span", { role: "status" }), finds = h("div.finds", where, h("button.tool", { onclick: () => seek(-1), title: "Попередній збіг (Shift+Enter)", "aria-label": "Попередній збіг" }, icon("up")), h("button.tool", { onclick: () => seek(1), title: "Наступний збіг (Enter)", "aria-label": "Наступний збіг" }, icon("down")));
+  let places = [], now = -1;
+  const showPlace = () => {
+    where.textContent = places.length ? `${now + 1} з ${places.length}` : "Тут збігів немає";
+    CSS.highlights.set(HERE, new Highlight(...(places[now]?.ranges ?? [])));
+    places[now]?.p.scrollIntoView({ block: "center" });
+  };
+  /** 0 looks for the words again, 1 and -1 go to the next and the previous place. */
+  seek = (step) => {
+    if (step) { if (places.length) { now = (now + step + places.length) % places.length; showPlace(); } return; }
+    const words = wordsOf(at.query);
+
+    places = words.length ? hitRanges(text, words) : [];
+    finds.hidden = !words.length;
+    CSS.highlights.set(ALL, new Highlight(...places.flatMap((x) => x.ranges)));
     // The search counts the paragraphs of the text as it is now, without the removed ones.
-    const now = lawText.paragraphs.map((p, i) => [p, i]).filter(([p]) => p.some(([k]) => k !== "-")), el = text.children[now[at.hit]?.[1]];
-    el?.classList.add("hit"); requestAnimationFrame(() => el?.scrollIntoView({ block: "center" }));
-  }
+    const wanted = at.hit < 0 ? null : text.children[lawText.paragraphs.map((p, i) => [p, i]).filter(([p]) => p.some(([k]) => k !== "-"))[at.hit]?.[1]];
+    now = places.length ? Math.max(0, places.findIndex(({ p }) => p === wanted)) : -1;
+    showPlace();
+  };
+  requestAnimationFrame(() => { if (text.isConnected) seek(0); });
   let step = -1;
   const next = () => { const all = [...text.children].filter((p) => p.querySelector("ins, del")); if (all.length) all[step = (step + 1) % all.length].scrollIntoView({ block: "center", behavior: "smooth" }); };
   const n = plural(lawText.changes, "місце", "місця", "місць");
-  return h("div.reader", trouble, h("header", h("h1", lawText.title), h("button.link", { onclick: () => call("openLaw", lawText.id) }, "На форумі")), text,
+  finds.hidden = !at.query.trim();
+  return h("div.reader", trouble, h("header", h("h1", lawText.title), finds, h("button.link", { onclick: () => call("openLaw", lawText.id) }, "На форумі")), text,
     lawText.kind && h("div.ack", h("p", lawText.kind === "new" ? "Це новий закон." : lawText.kind === "gone" ? "Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку." : ["Змінено ", n, ": ", h("ins", "додане"), " і ", h("del", "вилучене"), "."]),
       lawText.kind === "changed" && h("button.btn.second", { onclick: next }, icon("down"), "До зміни"),
       h("button.btn", { onclick: async () => { const { id, kind } = lawText; await call("acknowledge", id); if (kind === "gone") { lawText = null; at.law = null; render(true); } else openLaw(id); } }, "Ознайомився")));
@@ -234,12 +361,12 @@ function profilePage() {
 function dress(s) {
   const look = lookOf(s.look), root = document.documentElement, own = {}, from = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   Object.assign(root.dataset, { look: look.id, nav: state.user ? s.nav || look.nav : "", binds: s.binds || look.binds });
-  for (const k of ["--wall", "--ink", "--scheme", "--pen", "--on-pen", "--good", "--bad", "--mark", "--on-mark", "--metal", "--font", "--head", "--big", "--r", "--pill"]) root.style.removeProperty(k);
+  for (const k of ["--wall", "--ink", "--scheme", "--pen", "--on-pen", "--good", "--bad", "--mark", "--on-mark", "--law-name", "--metal", "--font", "--head", "--big", "--r", "--pill"]) root.style.removeProperty(k);
   root.style.setProperty("--text", s.text); root.style.setProperty("--icons", s.icons);
   if (s.wall || s.pen) {
     const wall = s.wall || from("--wall"), ink = s.wall ? inkOn(wall) : "", pen = penOn(s.pen || from("--pen"), wall);
     if (ink) { const dark = ink === "#f6f7f9"; Object.assign(own, { "--wall": wall, "--ink": ink, "--scheme": dark ? "dark" : "light", "--good": dark ? "#4cd08a" : "#1a8a4a", "--bad": dark ? "#ff8f88" : "#b92c25", "--metal": `color-mix(in srgb, ${ink} 22%, ${wall})` }); }
-    Object.assign(own, { "--pen": pen, "--on-pen": inkOn(pen), "--mark": `color-mix(in srgb, ${pen} 32%, transparent)`, "--on-mark": ink || "var(--ink)" });
+    Object.assign(own, { "--pen": pen, "--on-pen": inkOn(pen), "--mark": `color-mix(in srgb, ${pen} 32%, transparent)`, "--on-mark": ink || "var(--ink)", "--law-name": `color-mix(in srgb, ${pen} 58%, var(--ink))` });
   }
   if (s.font) Object.assign(own, { "--font": `${FONTS[s.font]}, sans-serif`, "--head": `${FONTS[s.font]}, sans-serif`, "--big": 1 });
   if (s.corners) Object.assign(own, { "--r": { sharp: .12, soft: .6, round: 1.2 }[s.corners], "--pill": { sharp: .02, soft: .12, round: 1 }[s.corners] });
@@ -282,7 +409,7 @@ function settingsPage() {
   const add = h("button.link", { type: "button", onclick: async () => { add.textContent = "Перейдіть у вікно гри"; const r = await ask("addGame"); if (r.name) say(`Додано ${r.name}.`); render(true); } }, "Додати іншу програму");
   const tab = (id, name) => h("button", { type: "button", "aria-pressed": String(at.tab === id), onclick: () => { at.tab = id; render(true); } }, name);
   return h("section.page", h("div.head", h("h1", "Налаштування")), h("div.tabs", tab("interface", "Інтерфейс"), tab("game", "Клавіші та гра")), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : [
-    row("Показати або приховати планшет", null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), false)), row("Увімкнути або вимкнути біндер", "Діє в грі та коли планшет відкрито.", capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k))),
+    row("Показати або приховати планшет", null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), { clear: false, everywhere: true })), row("Увімкнути або вимкнути біндер", "Діє в грі та коли планшет відкрито.", capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k), { everywhere: true })),
     row("Клавіша чату в грі", null, chat), row("Як вводити текст", "Якщо в чаті бракує літер, спробуйте інший спосіб.", mode),
     row("Пауза після відкриття чату", "Збільште, якщо зникає початок фрази.", range("openDelay", 50, 1000, 50, seconds)), row("Пауза між повідомленнями", "Замала пауза схожа на флуд у чаті.", range("lineDelay", 300, 5000, 100, seconds)),
     row("Сповіщати Windows про зміни в законах", null, notify),
@@ -295,9 +422,9 @@ function newsPage() {
   return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
 }
 
-const PAGES = { binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
+const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
   dress(state.settings);

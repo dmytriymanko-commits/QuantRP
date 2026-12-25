@@ -2,6 +2,7 @@
 import koffi from "koffi";
 import { basename } from "node:path/win32";
 import { setTimeout as sleep } from "node:timers/promises";
+import { VIRTUAL, partsOf } from "./hotkeys.js";
 
 const user = koffi.load("user32.dll"), kernel = koffi.load("kernel32.dll"), adv = koffi.load("advapi32.dll");
 const GetForegroundWindow = user.func("intptr_t __stdcall GetForegroundWindow()");
@@ -19,6 +20,7 @@ const QueryFullProcessImageNameW = kernel.func("bool __stdcall QueryFullProcessI
 const OpenProcessToken = adv.func("bool __stdcall OpenProcessToken(intptr_t, uint32_t, void*)");
 const GetTokenInformation = adv.func("bool __stdcall GetTokenInformation(intptr_t, int, void*, uint32_t, void*)");
 
+const VIRTUALS = [...VIRTUAL];
 const UP = 2, UNICODE = 4, EXTENDED = 1;
 const INPUT = 40; // sizeof(INPUT) on 64-bit Windows
 /** The bytes of keyboard INPUT structures. */
@@ -29,13 +31,13 @@ export function inputs(events) {
   });
   return b;
 }
-const send = (events) => {
+export const send = (events) => {
   if (SendInput(events.length, inputs(events), INPUT) !== events.length) throw new Error("Windows did not accept the keys");
 };
 const VK = { Enter: 0x0d, Ctrl: 0x11 };
 const code = (key) => VK[key] ?? key.toUpperCase().charCodeAt(0);
 // Games read scan codes, ordinary windows read virtual keys, so both are given.
-const event = (key, up) => ({ vk: code(key), scan: MapVirtualKeyW(code(key), 0), flags: up ? UP : 0 });
+export const event = (key, up) => ({ vk: code(key), scan: MapVirtualKeyW(code(key), 0), flags: up ? UP : 0 });
 const MODIFIERS = [[0xa0, 0], [0xa1, 0], [0xa2, 0], [0xa3, EXTENDED], [0xa4, 0], [0xa5, EXTENDED], [0x5b, EXTENDED], [0x5c, EXTENDED]];
 const held = () => MODIFIERS.filter(([vk]) => GetAsyncKeyState(vk) & 0x8000);
 
@@ -87,6 +89,8 @@ export function createKeyboard({ games, clipboard }) {
     inGame,
     frontName: () => front().name ?? "",
     found: () => Boolean(game && IsWindow(game.hwnd)),
+    /** The names of all keys and mouse buttons that are down now. */
+    down: () => new Set(VIRTUALS.filter(([, vk]) => GetAsyncKeyState(vk) & 0x8000).map(([name]) => name)),
     needsAdmin: () => Boolean(game && IsWindow(game.hwnd) && game.elevated && !self),
     async focusGame() {
       if (!game || !IsWindow(game.hwnd)) return false;
@@ -96,8 +100,11 @@ export function createKeyboard({ games, clipboard }) {
       return false;
     },
     press(key) { send([event(key)]); send([event(key, true)]); },
-    /** Waits until the fingers leave Ctrl, Alt and Shift, or lifts the keys for them. */
-    async releaseModifiers() {
+    /** Waits until the fingers leave the keys of the bind, Ctrl, Alt and Shift, or lifts the last three for them. */
+    async releaseModifiers(hotkey = "") {
+      const own = partsOf(hotkey).map((k) => VIRTUAL.get(k)).filter(Boolean);
+      // A letter that is still held would write itself into the chat.
+      for (let i = 0; i < 150 && own.some((vk) => GetAsyncKeyState(vk) & 0x8000); i++) await sleep(20);
       for (let i = 0; i < 25 && held().length; i++) await sleep(20);
       const left = held();
       if (left.length) send(left.map(([vk, ext]) => ({ vk, scan: MapVirtualKeyW(vk, 0), flags: UP | ext })));

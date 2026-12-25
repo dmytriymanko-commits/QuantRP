@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STARTER, cleanBind, fill, hotkeyFrom, missing, steps } from "../src/binds.js";
+import { STARTER, cleanBind, fill, missing, steps } from "../src/binds.js";
+import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
+import { install, packed } from "../src/shop.js";
+import { hits, snippet, wordsOf } from "../ui/find.js";
 import { compare, diff } from "../src/diff.js";
 import * as L from "../src/laws.js";
 import { createSender } from "../src/sender.js";
@@ -13,12 +16,48 @@ test("fills the profile, the time and any apostrophe", () => {
 test("splits a bind into messages and pauses", () => {
   assert.deepEqual(steps("/me стоїть\n\n[пауза 1,5]\n  добре  "), [{ say: "/me стоїть" }, { wait: 1500 }, { say: "добре" }]);
 });
-test("takes safe hotkeys and explains the others", () => {
-  assert.equal(hotkeyFrom({ code: "Digit1", altKey: true }).hotkey, "Alt+1");
-  assert.equal(hotkeyFrom({ code: "Numpad7" }).hotkey, "num7");
-  assert.equal(hotkeyFrom({ code: "KeyQ", ctrlKey: true, shiftKey: true }).hotkey, "Ctrl+Shift+Q");
-  assert.deepEqual(hotkeyFrom({ code: "AltLeft", altKey: true }), {});
-  for (const k of [{ code: "KeyW" }, { code: "KeyW", shiftKey: true }, { code: "F4", altKey: true }, { code: "Escape" }]) assert.ok(hotkeyFrom(k).error);
+test("takes any key or any two together, and names them the same in any order", () => {
+  const name = (...codes) => hotkeyFrom(codes).hotkey;
+  assert.equal(name("Digit1", "AltLeft"), "Alt+1"); assert.equal(name("Numpad7"), "num7"); assert.equal(name("KeyE"), "E"); assert.equal(name("ShiftLeft"), "Shift");
+  assert.equal(name("KeyR", "KeyE"), "E+R"); assert.equal(name("KeyE", "KeyR"), "E+R"); assert.equal(name("Mouse4", "ControlRight"), "Ctrl+Mouse4"); assert.equal(name("Equal"), "=");
+  for (const k of [["AltLeft", "F4"], ["MetaLeft"], ["Escape"], ["constructor"], ["KeyA", "KeyB", "KeyC"]]) assert.ok(hotkeyFrom(k).error, k.join());
+  assert.ok(hotkeyFrom(["KeyE"], true).error); assert.equal(hotkeyFrom(["F9"], true).hotkey, "F9");
+  assert.deepEqual(["Alt+1", "F5", "Ctrl+Shift+Q", "Shift+F5", "num1"].map(isGlobal), Array(5).fill(true));
+  assert.deepEqual(["E", "E+R", "Shift+W", "Delete", "Alt", "Alt+Mouse4", "Alt+["].map(isGlobal), Array(7).fill(false));
+  assert.equal(knownHotkey("Ctrl+Shift+Q"), "Ctrl+Shift+Q");
+  for (const bad of ["E+E", "Escape", "x", "A+B+C+D", {}, null]) assert.equal(knownHotkey(bad), "");
+});
+test("watches for the keys Windows does not hold", () => {
+  const keys = ["E", "E+R", "Q", "Alt", "Alt+1"]; let w, now = 0;
+  const go = (...downs) => downs.map((d) => w.step(new Set(d ? d.split(" ") : []), keys, { chatKey: "T", now: ++now, sending: go.sending }));
+  const fresh = () => { w = createWatcher(); go(""); };
+  fresh(); assert.deepEqual(go("Q", "Q", ""), ["Q", "", ""], "fires once, at once");
+  fresh(); assert.deepEqual(go("W", "W Q", "W"), ["", "Q", ""], "walking does not get in the way");
+  fresh(); assert.deepEqual(go("E", "", "E", "E R", "R", ""), ["", "E", "", "E+R", "", ""], "half of a pair waits until it is let go");
+  fresh(); assert.deepEqual(go("Alt", "Alt 1", "Alt", ""), ["", "Alt+1", "", ""]);
+  fresh(); assert.deepEqual(go("T", "", "Q", "", "Enter", "", "Q"), ["", "", "", "", "", "", "Q"], "silent while the player writes");
+  fresh(); go("T", ""); now += 60_000; assert.deepEqual(go("Q"), ["Q"], "a chat closed some other way does not silence it for good");
+  w = createWatcher(); assert.deepEqual(go("Q", "", "Q"), ["", "", "Q"], "a key held while the game opens is not a press");
+  fresh(); go.sending = true; assert.deepEqual(go("T", "Enter", "", "Q"), ["", "", "", "Q"], "its own typing opens no chat, and the bind can be stopped"); go.sending = false;
+});
+test("a set from the shop comes as one folder and never takes a busy key", () => {
+  const mineBinds = [{ id: "a", folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }];
+  const set = { id: 7, title: "Патруль", binds: [{ title: "А", text: "/me раз", hotkey: "Q" }, { title: "Б", text: "/me два", hotkey: "E+R", enter: false }, { title: "В", text: "три", hotkey: "T" }, { title: "Г", text: "4", hotkey: "E+R" }, { title: "порожній", text: "[пауза 1]" }] };
+  const opts = { taken: { Q: "«Моє»" }, chatKey: "T" }, one = install(mineBinds, set, opts);
+  assert.deepEqual([one.added, one.lost, one.folder], [4, 3, "Патруль"]);
+  assert.deepEqual(one.binds.map((b) => [b.folder, b.hotkey, b.enter]), [["Мої", "Q", true], ["Патруль", "", true], ["Патруль", "E+R", false], ["Патруль", "", true], ["Патруль", "", true]]);
+  const two = install(one.binds, set, { ...opts, taken: { Q: "«Моє»", "E+R": "«Б»" } });
+  assert.equal(two.binds.length, 5, "the second time it replaces its own copy"); assert.equal(two.binds[2].hotkey, "E+R");
+  assert.deepEqual(packed(two.binds, ["Мої"]), [{ folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }]);
+});
+test("finds words, numbers and signs", () => {
+  const at = (text, q) => hits(text, wordsOf(q)).map(([a, b]) => text.slice(a, b));
+  assert.deepEqual(at("Штраф $5.000 або 5 000 доларів", "5000"), ["5.000", "5 000"]); assert.deepEqual(at("Штраф $5.000", "$5"), ["$5"]);
+  assert.deepEqual(at("Стаття 18.2 і 8.2", "8.2"), ["8.2"]); assert.deepEqual(at("50% (п. 1)", "%"), ["%"]); assert.deepEqual(at("а.б*в", "*"), ["*"]);
+  assert.deepEqual(at("Обов’язок ОФІЦЕРА", "офіцера обов'я"), ["Обов’я", "ОФІЦЕРА"]); assert.deepEqual(at("офіцер", "офіцер суд"), []);
+  const cut = snippet(`${"слово ".repeat(60)}арешт ${"кінець ".repeat(40)}`, wordsOf("арешт"));
+  assert.deepEqual(cut.filter(([h]) => h), [[true, "арешт"]]); assert.ok(cut.map(([, t]) => t).join("").length < 140);
+  assert.equal(snippet("коротко про арешт", wordsOf("арешт")).map(([, t]) => t).join(""), "коротко про арешт");
 });
 test("checks a bind before saving", () => {
   assert.ok(cleanBind({ text: " \n[пауза 2]" }).error);
@@ -74,7 +113,7 @@ test("new and removed laws", () => {
 });
 test("searches every law", () => {
   const laws = L.emptyLaws(); L.put(laws, law("1", "Обов'язок офіцера", "інше")); 
-  assert.equal(L.search(laws, "обов’язок ОФІЦЕРА")[0].at, 0); assert.equal(L.search(laws, "  ").length, 0);
+  const r = L.search(laws, "обов’язок ОФІЦЕРА"); assert.equal(r.found[0].at, 0); assert.deepEqual([r.total, r.counts], [1, { 1: 1 }]); assert.equal(L.search(laws, "  ").total, 0);
 });
 
 function rig(over = {}) {
