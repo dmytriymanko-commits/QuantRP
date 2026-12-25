@@ -1,0 +1,67 @@
+/* Ten looks. Each sets every variable that differs from the first; :root covers the page before one is chosen. */
+:root, [data-look] {
+  --scheme: dark; --font: Geologica, sans-serif; --head: Geologica, sans-serif; --big: 1; --r: 1; --pill: 1;
+  --frame: #000; --metal: #6d747e; --island: #000; --on-island: #a9b3c1; --glow: none;
+  --screen: radial-gradient(60% 65% at 6% -6%, #a34a12b0, transparent), radial-gradient(65% 70% at 104% 108%, #2c4a72a8, transparent), #0c0f14;
+  --panel: rgb(255 255 255 / .065); --lift: rgb(255 255 255 / .11); --edge: rgb(255 255 255 / .1); --solid: #1c2129; --ink: #f4f6f9; --under: #14181e; --soft: #a9b3c1;
+  --pen: #ffab2e; --on-pen: #221300; --on: #28b565; --off: #56606d; --good: #5fe39a; --bad: #ff8f88;
+  --key: rgb(255 171 46 / .17); --on-key: #ffc873; --mark: rgb(255 171 46 / .28); --on-mark: #ffd796; --tile: var(--panel);
+}
+/* The game shows through. */
+[data-look=glass] {
+  --tile: rgb(255 255 255 / .12);
+  --frame: rgb(255 255 255 / .16); --metal: rgb(255 255 255 / .55); --island: rgb(0 0 0 / .45); --on-island: #fff; --r: 1.15; --font: Nunito, sans-serif; --head: Nunito, sans-serif; --big: 1.08;
+  --screen: linear-gradient(150deg, rgb(38 50 72 / .8), rgb(18 24 38 / .86)); --panel: rgb(255 255 255 / .1); --lift: rgb(255 255 255 / .16); --edge: rgb(255 255 255 / .22); --solid: #2a354a; --soft: #cad3e2;
+  --pen: #fff; --on-pen: #18202e; --key: rgb(255 255 255 / .22); --on-key: #fff; --mark: rgb(125 211 252 / .32); --on-mark: #d3f0ff; --off: #70798a;
+}
+[data-look=day] {
+  --tile: #f1f5fa;
+  --scheme: light; --frame: #dfe3e8; --metal: #a7afb9; --island: #1b2430; --on-island: #e5eaf0; --font: Geologica, sans-serif;
+  --screen: linear-gradient(160deg, #eaf1fa, #f6f7f9 55%); --panel: #fff; --lift: #e9eef5; --edge: #dbe2ea; --solid: #fff; --ink: #17202c; --under: #fff; --soft: #566272; --glow: 0 1px 3px rgb(30 50 80 / .07);
+  --pen: #1f63e0; --on-pen: #fff; --on: #1f9d55; --off: #a4aeba; --good: #1f9d55; --bad: #c2322b; --key: #e2ebfc; --on-key: #1a4fb8; --mark: #ffe39a; --on-mark: #4d3800;
+}
+/* A department's terminal: navy, silver and the gold of the badge. */
+[data-look=patrol] {
+  --tile: #1f3053;
+  --frame: #0a1222; --metal: #8794ab; --island: #050b17; --r: .45; --pill: .1; --font: Montserrat, sans-serif; --head: Montserrat, sans-serif;
+  --screen: linear-gradient(90deg, #c8102e30, transparent 26% 74%, #1d5cff3d) 0 0 / 100% 48px no-repeat, #101c35; --panel: #182745; --lift: #243759; --edge: #2c4169; --solid: #1d2e52; --ink: #f1f5fc; --under: #101c35; --soft: #a9b8d2;
+  --pen: #e8c15a; --on-pen: #1c1500; --off: #566a8e; --key: #0d172c; --on-key: #e8c15a; --mark: #6b551a; --on-mark: #ffe7a6;
+}
+[data-look=neon] {
+  --tile: rgb(126 240 255 / .08);
+  --frame: #0b0216; --metal: #ff3df2; --island: #1c0733; --on-island: #7ef0ff; --r: 1.1; --font: Comfortaa, sans-serif; --head: Comfortaa, sans-serif;
+  --screen: linear-gradient(#33ddff12 1px, transparent 1px) 0 0 / 100% 34px, linear-gradient(90deg, #33ddff12 1px, transparent 1px) 0 0 / 34px 100%, radial-gradient(80% 60% at 50% 115%, #ff3df266, transparent), #12041f; --glow: 0 0 14px #ff3df22e, inset 0 0 22px #33ddff0d;
+  --panel: rgb(28 8 52 / .82); --lift: rgb(126 240 255 / .13); --edge: #ff3df280; --solid: #2a0d4a; --ink: #fbf0ff; --under: #12041f; --soft: #c9b0e2; --pen: #ff5cf4; --on-pen: #24001f; --on: #12b3c9; --off: #664b85; --key: rgb(51 221 255 / .16); --on-key: #7ef0ff; --mark: rgb(51 221 255 / .26); --on-mark: #c5f8ff;
+}
+/* Only black and white: nothing to look at but the words. */
+[data-look=ink] {
+  --tile: #0f0f0f;
+  --metal: #3a3a3a; --island: #000; --on-island: #b4b4b4; --r: .75; --screen: #000; --panel: #000; --lift: #1f1f1f; --edge: transparent; --solid: #1a1a1a; --ink: #fff; --under: #000; --soft: #a3a3a3; --big: 1.25;
+  --pen: #fff; --on-pen: #000; --on: #8b8b8b; --off: #3d3d3d; --good: #fff; --key: #262626; --on-key: #fff; --mark: #fff; --on-mark: #000;
+}
+[data-look=terminal] {
+  --tile: rgb(125 255 154 / .06);
+  --frame: #161a16; --metal: #3f4a3f; --island: #0a140b; --on-island: #7dff9a; --r: .12; --pill: .02; --font: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; --head: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; --big: .9;
+  --screen: repeating-linear-gradient(#0000 0 2px, #00000038 2px 4px), radial-gradient(90% 90% at 50% 50%, #0d2212, #040a05); --panel: rgb(125 255 154 / .035); --lift: rgb(125 255 154 / .12); --edge: rgb(125 255 154 / .32); --solid: #0f2415; --ink: #b9ffc8; --under: #06120a; --soft: #72c086;
+  --pen: #7dff9a; --on-pen: #042009; --on: #2fae50; --off: #2f5439; --bad: #ffb14a; --key: rgb(125 255 154 / .16); --on-key: #7dff9a; --mark: #7dff9a; --on-mark: #042009;
+}
+/* New Year at the family's place. */
+[data-look=pine] {
+  --tile: rgb(255 255 255 / .065);
+  --frame: #4a0f16; --metal: #d8b25c; --island: #06231a; --on-island: #f3e2b5; --r: 1.1; --font: Nunito, sans-serif; --head: Nunito, sans-serif; --big: 1.08;
+  --screen: radial-gradient(circle 5px at 50% 5px, #ffd36a 60%, #ffd36a55 75%, transparent) 0 40px / 116px 14px repeat-x, radial-gradient(circle 5px at 50% 5px, #ff6a5e 60%, #ff6a5e55 75%, transparent) 58px 40px / 116px 14px repeat-x, radial-gradient(circle 1.5px, #ffffff70 95%, transparent) 0 0 / 74px 88px, radial-gradient(circle 1px, #ffffff60 95%, transparent) 30px 44px / 58px 66px, linear-gradient(#0c3d2d, #072018);
+  --panel: rgb(4 26 19 / .74); --lift: rgb(255 255 255 / .1); --edge: rgb(216 178 92 / .35); --solid: #0f4232; --ink: #fdf8ea; --under: #0b3426; --soft: #b6cfbf; --pen: #e2483d; --on-pen: #fff; --on: #3fae6c; --off: #4c6f60; --bad: #ffa79e; --key: rgb(255 211 106 / .18); --on-key: #ffd98a; --mark: rgb(255 211 106 / .3); --on-mark: #ffe7b0;
+}
+/* The evening over the Vinewood hills. */
+[data-look=sunset] {
+  --tile: rgb(255 226 206 / .09);
+  --frame: #2a1338; --metal: #ffb79a; --island: rgb(42 14 56 / .75); --on-island: #ffe4d2; --r: 1.25; --font: Montserrat, sans-serif; --head: Unbounded, sans-serif; --big: .84;
+  --screen: radial-gradient(120% 46% at 22% 112%, #1f0c33 99%, transparent), radial-gradient(90% 34% at 84% 108%, #2d1147 99%, transparent), radial-gradient(circle 120px at 74% 62%, #ffe08a 98%, transparent), linear-gradient(#4a1f6e, #b8336f 48%, #ff7d4d 82%); --panel: rgb(46 14 62 / .8); --lift: rgb(255 226 206 / .14); --edge: rgb(255 200 170 / .24); --solid: #4a1b61; --ink: #fff5ee; --under: #3a1450; --soft: #e6c3d3;
+  --pen: #ff9a5c; --on-pen: #33100a; --on: #e8518a; --off: #7a5a90; --bad: #ffb0a8; --key: rgb(255 224 138 / .2); --on-key: #ffe08a; --mark: rgb(255 224 138 / .32); --on-mark: #ffefbf;
+}
+[data-look=carbon] {
+  --tile: #212226;
+  --frame: #0c0c0d; --metal: #e0202b; --island: #050505; --on-island: #c9c9cc; --r: .3; --pill: .06; --font: Geologica, sans-serif; --head: Tektur, sans-serif;
+  --screen: repeating-linear-gradient(45deg, #ffffff09 0 3px, #0000 3px 6px), repeating-linear-gradient(-45deg, #00000059 0 3px, #0000 3px 6px), #1d1e21; --panel: rgb(14 14 16 / .82); --lift: #2c2d32; --edge: #3a3b41; --solid: #26272b; --ink: #f5f5f6; --under: #151517; --soft: #adaeb6;
+  --pen: #ef2f3a; --on-pen: #fff; --on: #ef2f3a; --off: #55565e; --bad: #ff9f98; --key: #ef2f3a2e; --on-key: #ff8f94; --mark: #ef2f3a47; --on-mark: #ffc9cb;
+}

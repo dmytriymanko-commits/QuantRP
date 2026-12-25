@@ -4,26 +4,26 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { STARTER, cleanBind, hotkeyFrom, missing } from "./binds.js";
-import { DEFAULTS, DISCORD_CLIENT_ID } from "./config.js";
-import { SignedOut, renew, signIn } from "./discord.js";
+import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
 import * as Laws from "./laws.js";
 import { NEWS } from "./news.js";
 import { createSender } from "./sender.js";
+import { codeOf, createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
-const LAWS_EVERY = 30 * 60_000;
+const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
 app.setAppUserModelId("ua.lilbeagle.quantbinder");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
 async function start() {
-  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null, clientId: "" }));
+  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }));
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
-  const clientId = () => DISCORD_CLIENT_ID || store.data.clientId;
+  const site = createSite({ url: SITE });
   let user = store.data.session?.user ?? null, signing = null, win, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "";
   const lawState = { busy: false, problem: "", done: 0, total: 0 };
@@ -41,7 +41,7 @@ async function start() {
 
   // ---- What the tablet shows
   function snapshot() {
-    const base = { version: app.getVersion(), user, signing: Boolean(signing), needsClientId: !clientId(), settings };
+    const base = { version: app.getVersion(), user, code: signing?.code ?? "", settings };
     if (!user) return base;
     const me = mine();
     return {
@@ -161,51 +161,44 @@ async function start() {
     n.show();
   }
 
-  // ---- Discord
-  const seal = (refresh) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(refresh).toString("base64") : "";
-  function remember(refresh) { store.data.session = { user, refresh: seal(refresh) }; store.save(); }
+  // ---- The site
+  const seal = (secret) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(secret).toString("base64") : "";
+  /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
+  function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
   function leave() { sender.stop(); user = null; store.data.session = null; store.save(); hotkeys(); push(); }
   async function confirmSession() {
     if (!user) return;
-    // The key opens only for the Windows account that locked it, so a copied file signs nobody in.
-    let refresh = "";
-    try { refresh = safeStorage.decryptString(Buffer.from(store.data.session.refresh, "base64")); } catch { /* stays empty */ }
-    if (!refresh || !clientId()) return leave();
+    const secret = secretNow();
+    if (!secret) return leave();
     try {
-      let latest = refresh;
-      const fresh = await renew({ clientId: clientId(), refresh, keep: (t) => { latest = t; remember(t); } });
-      if (user) { user = fresh; remember(latest); push(); }
-    } catch (e) {
-      console.error("session:", e.message);
-      // Without the internet the person stays in; Discord's own "no" signs them out.
-      if (e instanceof SignedOut) { leave(); note("Увійдіть через Discord ще раз.", "error"); }
-    }
+      const now = await site.who(secret);
+      if (!user) return;
+      if (!now) { leave(); return note("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз.", "error"); }
+      user = store.data.session.user = now; store.save(); push();
+    } catch (e) { console.error("site:", e.message); /* Without the internet the person stays in. */ }
   }
 
-  // ---- What the tablet may ask for. Without a signed-in person only the first three work.
+  // ---- What the tablet may ask for. Without a signed-in person only these work.
   const open = {
     state: () => snapshot(),
     hide,
     async signIn() {
-      if (!clientId()) return { error: "Спершу вкажіть Client ID." };
       signing?.abort();
-      const mineNow = signing = new AbortController(); push();
+      const secret = newSecret(), mineNow = signing = new AbortController();
+      mineNow.code = codeOf(secret); push();
       try {
-        const s = await signIn({ clientId: clientId(), openBrowser: (url) => shell.openExternal(url), signal: mineNow.signal });
-        user = s.user; remember(s.refresh); mine(); store.save(); hotkeys(); show(); checkLaws();
-      } catch (e) { if (!mineNow.signal.aborted) return { error: e.message === "fetch failed" ? "Немає зв'язку з Discord. Перевірте інтернет." : e.message }; }
+        await shell.openExternal(site.page(secret));
+        const who = await site.wait(secret, { signal: mineNow.signal });
+        if (!who) return;
+        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); checkLaws();
+      } catch (e) { return { error: e.message }; }
       finally { if (signing === mineNow) signing = null; push(); }
     },
     cancelSignIn() { signing?.abort(); },
-    setClientId(id) {
-      if (DISCORD_CLIENT_ID) return;
-      if (!/^\d{17,20}$/.test(String(id).trim())) return { error: "Client ID складається з 17–20 цифр." };
-      store.data.clientId = String(id).trim(); store.save(); push();
-    },
   };
   const LIMITS = { openDelay: [50, 2000], lineDelay: [300, 10_000], size: [0.7, 1.4], opacity: [0.4, 1] };
   const closed = {
-    signOut: leave,
+    signOut() { const secret = secretNow(); leave(); if (secret) site.forget(secret); },
     power: () => power(),
     async fire(id) {
       if (sender.running() === id) return sender.stop();
@@ -235,6 +228,7 @@ async function start() {
     set(key, value) {
       if (key in LIMITS) { const [min, max] = LIMITS[key]; if (!Number.isFinite(value)) return; settings[key] = Math.min(max, Math.max(min, value)); }
       else if (key === "mode") settings.mode = value === "paste" ? "paste" : "type";
+      else if (key === "look") { if (/^[a-z]{1,20}$/.test(value)) settings.look = value; }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; settings.chatKey = value; }
       else if (key === "showKey" || key === "powerKey") {
@@ -300,6 +294,6 @@ async function start() {
   app.on("will-quit", () => globalShortcut.unregisterAll());
   hotkeys(true);
   setInterval(watchGame, 250);
-  confirmSession();
+  confirmSession(); setInterval(confirmSession, SITE_EVERY);
   setTimeout(checkLaws, 5000); setInterval(() => checkLaws(), LAWS_EVERY);
 }

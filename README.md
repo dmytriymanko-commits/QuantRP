@@ -1,6 +1,6 @@
 # Quant Binder
 
-Біндер-планшет для Quant RP by Lil Beagle: працює поверх гри, сам стежить за законодавчою базою на форумі, вхід лише через Discord.
+Біндер-планшет для Quant RP by Lil Beagle: працює поверх гри, сам стежить за законодавчою базою на форумі, працює після входу на сайті Beagle Family.
 
 **[Завантажити останню версію](https://github.com/dmytriymanko-commits/QuantRP/releases/latest)**: файл `Quant-Binder-Setup-….exe`. Далі програма оновлюється сама.
 
@@ -17,4 +17,4 @@
 
 ## Для розробки
 
-`npm install`, `npm start`, `npm test`. `src/config.js` містить Client ID застосунку Discord (OAuth2: Public Client увімкнено, Redirect `http://127.0.0.1:47123/callback`). Секретів у цьому репозиторії немає й не повинно бути: він публічний.
+`npm install`, `npm start`, `npm test`. Вхід: `src/site.js` тут і `src/tablets.ts` у репозиторії сайту. Секретів у цьому репозиторії немає й не повинно бути: він публічний.

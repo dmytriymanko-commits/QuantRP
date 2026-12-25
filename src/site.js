@@ -1,0 +1,37 @@
+// The tablet works for whoever is signed in on the family's site. It keeps a secret; the person agrees on the site,
+// and from then on the site answers whose tablet this is. The address the browser opens holds only the secret's hash.
+import { createHash, randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+
+export const newSecret = () => randomBytes(32).toString("base64url");
+export const keyOf = (secret) => createHash("sha256").update(secret).digest("base64url");
+/** The same letters stand on the page of the site. */
+export const codeOf = (secret) => keyOf(secret).replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase();
+
+export function createSite({ url, fetch = globalThis.fetch }) {
+  const ask = (secret, method = "GET") => fetch(`${url}/binder/me`, { method, redirect: "manual", headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15_000) });
+  /** The person, or null when the site does not know this tablet. Throws when the site gave no clear answer. */
+  async function who(secret) {
+    const answer = await ask(secret);
+    if (answer.status === 401) return null;
+    if (!answer.ok) throw new Error(`the site answered ${answer.status}`);
+    const u = await answer.json();
+    if (typeof u.id !== "string" || typeof u.name !== "string" || !u.name) throw new Error("the site sent no person");
+    return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "" };
+  }
+  return {
+    who,
+    page: (secret) => `${url}/binder?key=${keyOf(secret)}`,
+    forget: (secret) => ask(secret, "DELETE").then(() => {}, () => {}),
+    /** Asks until the person agrees. A lost connection does not end the waiting, only `signal` or the time does. */
+    async wait(secret, { signal, every = 3000, until = Date.now() + 10 * 60_000 }) {
+      let trouble;
+      while (!signal.aborted && Date.now() < until) {
+        try { trouble = undefined; const user = await who(secret); if (user) return user; } catch (e) { trouble = e; }
+        await sleep(every, undefined, { signal }).catch(() => {});
+      }
+      if (signal.aborted) return null;
+      throw new Error(trouble ? "Сайт не відповідає. Перевірте інтернет і спробуйте ще раз." : "Час на підключення вийшов. Спробуйте ще раз.");
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import { LOOKS, lookOf } from "./looks.js";
 const { call, onState, onNote } = window.binder;
 
 /** h("p.hint", {onclick}, "text", child): text is always text, never markup. */
@@ -16,6 +17,7 @@ function h(tag, props, ...children) {
 }
 const ICONS = {
   binder: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10M18.5 10h.01", laws: "M12 4v16M7 20h10M5 7h14M5 7l-3 6a3.2 3.2 0 0 0 6 0zM19 7l-3 6a3.2 3.2 0 0 0 6 0z",
+  look: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.6-1.8.4-3 2.2-3H18a3 3 0 0 0 3-3C21 7 17 3 12 3zM7.5 12h.01M9.5 7.800h.01M14.5 7.800h.01",
   profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   power: "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0", hide: "M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.5M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9.6 9.6 0 0 0 4-.9M10 10a3 3 0 0 0 4 4",
   play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", down: "M12 5v14M6 13l6 6 6-6",
@@ -56,16 +58,18 @@ function open(page) {
 // ---- Frame
 let taps = 0, tapTimer;
 function brand(big) {
-  const b = h(big ? "div.brand" : "button.brand", { "aria-label": "Beagle Family by Lil Beagle", onclick: () => {
-    clearTimeout(tapTimer); tapTimer = setTimeout(() => (taps = 0), 1500);
-    if (++taps < 5 || document.querySelector(".beagle")) return;
-    taps = 0;
-    const dog = h("div.beagle", h("img", { src: "art/run.svg", alt: "" }));
-    dog.addEventListener("animationend", (e) => e.target === dog && dog.remove());
-    document.querySelector(".screen").append(dog);
-  } }, h("img", { src: "art/logo.webp", alt: "" }), h("span", "Beagle Family"), h("small", "by Lil Beagle"));
-  return b;
+  return h(big ? "div.brand" : "button.brand", { "aria-label": "Beagle Family by Lil Beagle", onclick: tap }, h("img", { src: "art/logo.webp", alt: "" }), h("span", "Beagle Family"), h("small", "by Lil Beagle"));
 }
+/** Five quick taps on the logo or the signature let the beagle out. */
+function tap() {
+  clearTimeout(tapTimer); tapTimer = setTimeout(() => (taps = 0), 1500);
+  if (++taps < 5 || document.querySelector(".beagle")) return;
+  taps = 0;
+  const dog = h("div.beagle", h("img", { src: "art/run.svg", alt: "" }));
+  dog.addEventListener("animationend", (e) => e.target === dog && dog.remove());
+  document.querySelector(".screen").append(dog);
+}
+$("sign").addEventListener("click", tap);
 function whatsNew(fresh) {
   const svg = penned.cloneNode(true);
   const b = h("button.whats-new", { onclick: () => open("news"), "aria-current": at.page === "news" && "page", title: fresh ? "Є оновлення" : "" }, h("span.bulb"), svg);
@@ -82,7 +86,7 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["profile", "Профіль", "profile"], ["settings", "Налаштування", "settings"]];
+const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["look", "Вигляд", "look"], ["profile", "Профіль", "profile"], ["settings", "Налаштування", "settings"]];
 let sideKey, side;
 function sidebar() {
   const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
@@ -90,7 +94,7 @@ function sidebar() {
   const key = JSON.stringify([at.page, changed, fresh, state.user]);
   if (key === sideKey) return side;
   sideKey = key;
-  const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page" }, icon(i), name, page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
+  const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
   return side = h("aside.side", brand(), h("nav.nav", { "aria-label": "Розділи" }, NAV.map(item)), whatsNew(fresh),
     h("button.me", { onclick: () => open("profile") }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`))));
 }
@@ -100,19 +104,18 @@ function bar() {
   $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
   const on = state.settings.on;
   $("tools").replaceChildren(...[
-    state.user && h("button.tool.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, icon("power"), on ? "Увімкнено" : "Вимкнено"),
+    state.user && h("button.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, on ? "Увімкнено" : "Вимкнено", h("span.switch", h("span", icon("power")))),
     h("button.tool", { onclick: () => call("hide"), title: `Приховати (${state.settings.showKey})`, "aria-label": "Приховати планшет" }, icon("hide")),
   ].filter(Boolean));
 }
 
 // ---- Sign-in
 function gate() {
-  const id = h("input", { inputmode: "numeric", autocomplete: "off", placeholder: "Наприклад, 1234567890123456789" });
-  return h("div.gate", brand(true), h("div", h("h1", "Біндер для Quant RP"),
-    state.needsClientId ? [h("p.hint", "Вхід ще не налаштовано. Вставте Client ID застосунку Discord, у якому ввімкнено Public Client."),
-      h("form", { onsubmit: (e) => { e.preventDefault(); ask("setClientId", id.value); } }, h("label", "Client ID", id), h("button.btn", "Зберегти"))]
-      : state.signing ? [h("p", "Підтвердьте вхід у браузері, що відкрився. Планшет увійде сам."), h("button.btn.second", { onclick: () => call("cancelSignIn") }, "Скасувати")]
-        : [h("p.hint", "Увійти можна лише через Discord. Планшет побачить ваше ім'я та аватар, але не повідомлення й не сервери."), h("button.btn.discord", { onclick: () => ask("signIn") }, "Увійти через Discord")],
+  return h("div.gate", brand(true), h("div", state.code
+    ? [h("h1", "Підтвердьте на сайті"), h("ol.how", h("li", "У браузері відкрився сайт Beagle Family. Увійдіть там через Discord, якщо ще не ввійшли."), h("li", "Перевірте, що код на сторінці такий самий:", h("strong.code", state.code)), h("li", "Натисніть «Підключити». Планшет запрацює сам за кілька секунд.")),
+      h("div.rowed", h("button.btn.second", { onclick: () => ask("signIn") }, "Відкрити сайт ще раз"), h("button.link", { onclick: () => call("cancelSignIn") }, "Скасувати"))]
+    : [h("h1", "Планшет чекає на вхід"), h("p", "Щоб він запрацював, увійдіть на сайті Beagle Family:"), h("ol.how", h("li", "Натисніть кнопку нижче, і в браузері відкриється сайт."), h("li", "Увійдіть там через Discord."), h("li", "Підтвердьте, що планшет ваш.")),
+      h("button.btn.enter", { onclick: () => ask("signIn") }, "Увійти на сайті"), h("p.hint", "Це потрібно зробити один раз. Планшет бачить лише ваше ім'я та аватар.")],
     h("p.hint", `Версія ${state.version}`)));
 }
 
@@ -124,10 +127,10 @@ function binderPage() {
   const tab = (name, label) => h("button", { "aria-pressed": String(at.folder === name), onclick: () => { at.folder = name; render(true); } }, label);
   const row = (b) => {
     const live = state.running === b.id, bad = state.failedKeys.includes(b.hotkey);
-    const li = h("li.bind", h("div.keys", bad ? { title: "Цю клавішу зайняла інша програма. Оберіть іншу." } : {}, b.hotkey ? keysOf(b.hotkey).map((k) => h(`kbd.key${bad ? ".bad" : ""}`, k)) : h("span.key.none", "без клавіші")),
-      h("div", h("h2", b.title), h("p", b.text.split("\n").map((l) => l.trim()).filter(Boolean).join("  "))),
-      h("div.acts", h("button.tool", { onclick: () => ask("fire", b.id), title: live ? "Зупинити" : "Надіслати в гру", "aria-label": `${live ? "Зупинити" : "Надіслати в гру"}: ${b.title}` }, icon(live ? "stop" : "play")),
-        h("button.tool", { onclick: () => { at.edit = b; render(true); }, title: "Змінити", "aria-label": `Змінити: ${b.title}` }, icon("edit"))));
+    const li = h("li.bind", h("h2", b.title), h("p", b.text.split("\n").map((l) => l.trim()).filter(Boolean).join("  ")),
+      h("div.foot", h("div.keys", bad ? { title: "Цю клавішу зайняла інша програма. Оберіть іншу." } : {}, b.hotkey ? keysOf(b.hotkey).map((k) => h(`kbd.key${bad ? ".bad" : ""}`, k)) : h("span.key.none", "Без клавіші")),
+        h("div.acts", h("button.tool", { onclick: () => ask("fire", b.id), title: live ? "Зупинити" : "Надіслати в гру", "aria-label": `${live ? "Зупинити" : "Надіслати в гру"}: ${b.title}` }, icon(live ? "stop" : "play")),
+          h("button.tool", { onclick: () => { at.edit = b; render(true); }, title: "Змінити", "aria-label": `Змінити: ${b.title}` }, icon("edit")))));
     li.classList.toggle("live", live);
     return li;
   };
@@ -217,7 +220,12 @@ function profilePage() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
   return h("section.page", h("div.head", h("h1", "Профіль")), h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
     h("p.hint", "Ці дані підставляються в бінди замість {ім'я}, {посада} та {жетон}."), field("name", "Ім'я в грі", "Іван Коваль"), h("div.two", field("rank", "Посада або звання", "сержант"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
-    h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Бінди залишаться на цьому комп'ютері до наступного входу.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
+    h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Після виходу бінди залишаться на цьому комп'ютері.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
+}
+function lookPage() {
+  const now = lookOf(state.settings.look).id;
+  const mini = (l) => h(`span.mini.${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
+  return h("section.page", h("div.head", h("h1", "Вигляд планшета")), h("div.looks.form.scroll", LOOKS.map((l) => h("button", { "aria-pressed": String(l.id === now), onclick: () => call("set", "look", l.id) }, mini(l), h("span", l.name)))));
 }
 function settingsPage() {
   const s = state.settings, u = state.update;
@@ -244,13 +252,16 @@ function newsPage() {
   return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
 }
 
-const PAGES = { binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
+const PAGES = { look: lookPage, binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { look: () => state.settings.look, binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
+  const look = lookOf(state.settings.look), root = document.documentElement;
+  Object.assign(root.dataset, { look: look.id, nav: state.user ? look.nav : "", binds: look.binds });
+  root.style.setProperty("--now", getComputedStyle(root).getPropertyValue("--pen"));
   bar();
-  if (!state.user) { const key = JSON.stringify([state.needsClientId, state.signing]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
+  if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
   if (at.page === "news" && state.newsRead !== state.news[0].version) unread = state.news[0].version; else if (at.page !== "news") unread = "";
   const key = at.page + JSON.stringify(NEEDS[at.page]());
   const shell = document.querySelector(".shell"), s = sidebar();
@@ -266,6 +277,8 @@ function render(force) {
 }
 
 onState(async (next) => {
+  // Whoever comes for the first time begins by choosing a look.
+  if (!state.user && next.user) { at.page = next.settings.look ? "binder" : "look"; sideKey = null; }
   state = next;
   // The open law may have changed on the forum while it is on the screen.
   if (state.user && lawText && state.laws.list.find((l) => l.id === lawText.id)?.changedAt !== lawText.changedAt) lawText = await call("law", lawText.id);
