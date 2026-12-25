@@ -66,7 +66,7 @@ svg.i { width: calc(19px * var(--icons, 1)); height: calc(19px * var(--icons, 1)
 .count { display: inline-block; margin-left: auto; min-width: 1.4rem; padding: 0 .45rem; border-radius: 1rem; background: var(--pen); color: var(--on-pen); font-size: .78rem; font-weight: 700; line-height: 1.4rem; text-align: center; }
 .whats-new { display: flex; justify-content: center; align-items: center; gap: .5rem; margin: 0 0 8px; padding: .3rem; border: 0; background: none; color: var(--soft); cursor: pointer; }
 .whats-new svg { width: 6.4rem; height: auto; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.whats-new.fresh, .whats-new:hover, .whats-new[aria-current] { color: var(--ink); }
+.whats-new.fresh, .whats-new[aria-current] { color: var(--ink); }
 .bulb { width: .5rem; height: .5rem; border-radius: 50%; background: var(--off); } .fresh .bulb { background: #35d46a; animation: bulb 1.4s ease-in-out infinite; }
 @keyframes bulb { 0%, 100% { opacity: .25; } 50% { opacity: 1; box-shadow: 0 0 .5rem .12rem #35d46a; } }
 .me { display: flex; flex-direction: column; align-items: center; gap: .3rem; width: 100%; padding: .4rem .5rem; border: 0; border-radius: calc(14px * var(--r)); background: none; text-align: center; cursor: pointer; }
@@ -185,12 +185,12 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .wide { grid-template-columns: minmax(0, 1fr) 380px; }
 
 /* ---- Under the cursor a button loses its fill and stands out of the tablet; pressed, it sinks. */
-button:not(.link, .note, .brand, .swatches *) { transition: box-shadow .16s, translate .16s, background-color .16s, color .16s; }
-button:not(.link, .note, .brand, .swatches *, :disabled):hover {
+button:not(.link, .note, .brand, .whats-new, .swatches *) { transition: box-shadow .16s, translate .16s, background-color .16s, color .16s; }
+button:not(.link, .note, .brand, .whats-new, .swatches *, :disabled):hover {
   background: transparent; color: var(--ink); translate: 0 -1px;
   box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .34), inset 0 -3px 5px rgb(0 0 0 / .26), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), 0 5px 12px rgb(0 0 0 / .38);
 }
-button:not(.link, .note, .brand, .swatches *, :disabled):hover:active { translate: 0 1px; box-shadow: inset 0 3px 6px rgb(0 0 0 / .4), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
+button:not(.link, .note, .brand, .whats-new, .swatches *, :disabled):hover:active { translate: 0 1px; box-shadow: inset 0 3px 6px rgb(0 0 0 / .4), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 .btn.danger:not(:disabled):hover { color: var(--bad); }
 .swatches button:hover, .swatches .own:hover { scale: 1.12; }
 @media (prefers-reduced-motion: reduce) { button { transition: none !important; } }
