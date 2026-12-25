@@ -1,6 +1,7 @@
 // What changed in the program, the newest first. Every version gets at least one entry; the first one always
 // belongs to the version in package.json (test/news.test.js checks this).
 export const NEWS = [
+  { version: "1.4.0", at: "2026-12-26", title: "Розділи у вашому порядку", text: "Затисніть розділ меню курсором і перетягніть його вище або нижче. Якщо меню внизу, розділи рухаються вбік. Порядок збережеться." },
   { version: "1.3.0", at: "2026-12-26", title: "Поділіться ідеєю", text: "Угорі, біля годинника, є маленька кнопка з лампочкою. Напишіть, чого вам бракує, і ідея потрапить просто до адміністратора Dodatok." },
   { version: "1.2.5", at: "2026-12-26", title: "Профіль за аватаркою", text: "Окремого розділу «Профіль» у меню більше немає: натисніть на свою аватарку й ім'я внизу. Посади у профілі теж немає. Якщо ви її вказували, вона вже вписана просто в тексти ваших біндів, і там її можна змінити." },
   { version: "1.2.4", at: "2026-12-26", title: "Спокійніший напис", text: "«Що нового?» більше не виділяється, коли на нього наводять курсор. Натискається він так само." },
@@ -12,3 +13,11 @@ export const NEWS = [
   { version: "1.1.0", at: "2026-12-25", title: "Менше зайвого, більше вашого", text: "Усі десять виглядів та іконки стали мінімалістичними, а кнопка під курсором стає випуклою. Маленька шестерня вгорі відкриває «Інтерфейс»: розмір шрифту та іконок, колір обоїв і акценту, шрифт, меню, список біндів і кути." },
   { version: "1.0.2", at: "2026-12-25", title: "Dodatok готовий до служби", text: "Біндер із гарячими клавішами, «Законка», яка сама стежить за змінами на форумі, десять виглядів планшета на вибір, вхід через сайт Beagle Family та автоматичні оновлення." },
 ];
+
+/** What this person sees: without the entries the administrator took away. */
+export const visibleNews = (hidden = [], all = NEWS) => all.filter((n) => !hidden.includes(n.version));
+/** Whether the newest visible entry came after the one last read. */
+export function hasFresh(news, read, all = NEWS) {
+  const place = (version) => all.findIndex((n) => n.version === version), last = place(read);
+  return news.length > 0 && (last < 0 || place(news[0].version) < last);
+}

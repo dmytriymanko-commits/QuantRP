@@ -1,3 +1,4 @@
+import { inOrder, moved, sortable } from "./order.js";
 import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, isWorn, lookOf, penOn } from "./looks.js";
 import { hits, snippet, wordsOf } from "./find.js";
 const { call, onState, onNote } = window.binder;
@@ -22,6 +23,7 @@ const ICONS = {
   power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
   play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", pin: "M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
   idea: "M9.5 18h5M10.5 21h3M9.5 18c0-2.500-3.500-3.700-3.500-8a6 6 0 0 1 12 0c0 4.300-3.500 5.500-3.500 8",
+  cross: "M7 7l10 10M17 7L7 17",
   cart: "M3.5 5H6l2 10h9.5l2-7.5H6.6M9.5 19.5h.01M16 19.5h.01",
 };
 function icon(name) {
@@ -103,13 +105,19 @@ const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("sp
 const NAV = [["binder", "Біндер", "binder"], ["laws", "Законодавча база", "laws"]];
 let sideKey, side;
 function sidebar() {
-  const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
+  const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsFresh, nav = inOrder(NAV, state.settings.order);
   // Rebuilt only when it says something new, so the handwriting and the neon run on undisturbed.
-  const key = JSON.stringify([at.page, changed, fresh, state.user]);
-  if (key === sideKey) return side;
+  const key = JSON.stringify([at.page, changed, fresh, state.user, nav]);
+  if (key === sideKey || side?.querySelector("[data-sorting]")) return side;
   sideKey = key;
   const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
-  return side = h("aside.side", brand(), h("nav.nav", { "aria-label": "Розділи" }, NAV.map(item)), whatsNew(fresh),
+  const menu = h("nav.nav", { "aria-label": "Розділи" }, nav.map(item));
+  sortable(menu, (from, to) => {
+    const order = moved(nav, from, to).map(([id]) => id), held = document.activeElement?.closest(".nav button")?.getAttribute("aria-label");
+    state.settings.order = order; call("set", "order", order); render();
+    if (held) [...document.querySelectorAll(".nav button")].find((b) => b.getAttribute("aria-label") === held)?.focus({ focusVisible: false });
+  });
+  return side = h("aside.side", brand(), menu, whatsNew(fresh),
     h("button.me", { onclick: () => open("profile"), "aria-current": at.page === "profile" && "page", title: "Профіль", "aria-label": `Профіль: ${state.user.name}` }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`)), state.user.ideas > 0 && h("span.count", { title: "Нові ідеї" }, String(state.user.ideas))));
 }
 function bar() {
@@ -512,7 +520,15 @@ function settingsPage() {
 }
 let unread = "";
 function newsPage() {
-  return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
+  // The administrator takes an entry away for everyone: the first press asks, the second does it.
+  const cross = (n) => {
+    const b = h("button.cross", { type: "button", title: "Прибрати запис для всіх", "aria-label": `Прибрати запис: ${n.title}`, onclick: async () => {
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.append("Прибрати для всіх?"); setTimeout(() => { delete b.dataset.sure; b.replaceChildren(icon("cross")); }, 4000); return; }
+      b.disabled = true; if (await ask("hideNews", n.version)) say("Запис прибрано для всіх."); else b.disabled = false;
+    } }, icon("cross"));
+    return b;
+  };
+  return h("section.page", h("div.head", h("h1", "Що нового?")), state.news.length ? h("ul.news.form.scroll", state.news.map((n) => h("li", h("div.rowed", h("h2", n.title, n.version === unread && h("span.count", "нове")), state.user.admin && cross(n)), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))) : h("div.empty", h("p", "Поки що нічого нового.")));
 }
 
 const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
@@ -523,7 +539,7 @@ function render(force) {
   dress(state.settings);
   bar();
   if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
-  if (at.page === "news" && state.newsRead !== state.news[0].version) unread = state.news[0].version; else if (at.page !== "news") unread = "";
+  if (at.page === "news" && state.newsFresh) unread = state.news[0].version; else if (at.page !== "news") unread = "";
   const key = at.page + JSON.stringify(NEEDS[at.page]());
   const shell = document.querySelector(".shell"), s = sidebar();
   if (!force && key === drawn && shell) { if (shell.firstChild !== s) shell.firstChild.replaceWith(s); return; }

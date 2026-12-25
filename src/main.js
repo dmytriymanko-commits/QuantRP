@@ -10,7 +10,7 @@ import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
 import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
 import * as Laws from "./laws.js";
-import { NEWS } from "./news.js";
+import { NEWS, hasFresh, visibleNews } from "./news.js";
 import { createSender } from "./sender.js";
 import { install, packed } from "./shop.js";
 import { codeOf, createSite, newSecret } from "./site.js";
@@ -59,7 +59,7 @@ async function start() {
     return {
       ...base, binds: me.binds, profile: me.profile, running: sender.running(), failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
-      news: NEWS, newsRead: me.newsRead, update: updates.state,
+      news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       laws: { ...lawState, checkedAt: library.data.checkedAt, list: Laws.list(library.data) },
     };
   }
@@ -291,6 +291,12 @@ async function start() {
       return got;
     },
     block: (who, reason) => site.api(secretNow(), "admin/block", "POST", { who: String(who), reason: String(reason) }),
+    async hideNews(version) {
+      const r = await site.api(secretNow(), `admin/news/${encodeURIComponent(version)}`, "DELETE");
+      if (r.error || !user) return r;
+      user = store.data.session.user = { ...user, hidden: [...new Set([...(user.hidden ?? []), String(version)])] }; store.save(); push();
+      return r;
+    },
     kick: (id) => site.api(secretNow(), `admin/kick/${encodeURIComponent(id)}`, "POST", {}),
     /** Opens the person in Discord: the program if there is one, or the browser. */
     async discord(id) {
@@ -312,6 +318,7 @@ async function start() {
         if (kept === undefined) return;
         if (key === "look") wear(settings, kept); else settings[key] = kept;
       }
+      else if (key === "order") { if (!Array.isArray(value) || value.length > 20 || !value.every((v) => typeof v === "string" && /^[a-z]{1,20}$/.test(v))) return; settings.order = value; }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: `Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
       else if (key === "showKey" || key === "powerKey") {

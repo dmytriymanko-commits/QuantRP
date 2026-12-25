@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { STARTER, cleanBind, fill, missing, withoutRank, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
 import { fileName, fromFile, toFile } from "../src/bindfile.js";
+import { hasFresh, visibleNews } from "../src/news.js";
+import { inOrder, moved } from "../ui/order.js";
 import { install, packed } from "../src/shop.js";
 import { PLAIN, isWorn, keepInterface, useInterface, wear } from "../ui/looks.js";
 import { openStore } from "../src/store.js";
@@ -186,4 +188,14 @@ test("what was saved is there after a restart, even when the file is spoiled", (
   writeFileSync(file, "\0\0\0"); const two = open(); assert.equal(two.data.settings.look, "neon"); two.save();
   assert.equal(open().data.settings.look, "neon");
   let trouble; writeFileSync(join(file, "../x"), ""); openStore(join(file, "../x/y.json"), () => ({}), (e) => (trouble = e)).save(); assert.ok(trouble);
+});
+
+test("sections keep the person's order, and a new one comes last", () => {
+  const nav = [["binder"], ["laws"], ["fresh"]], ids = (l) => l.map(([id]) => id).join();
+  assert.equal(ids(inOrder(nav)), "binder,laws,fresh"); assert.equal(ids(inOrder(nav, ["laws", "gone", "binder"])), "laws,binder,fresh");
+  assert.deepEqual([moved([1, 2, 3], 0, 2), moved([1, 2, 3], 2, 0), moved([1, 2, 3], 0, 1)], [[2, 3, 1], [3, 1, 2], [2, 1, 3]]);
+});
+test("an entry taken away lights no lamp", () => {
+  const all = ["3", "2", "1"].map((version) => ({ version })), seen = (hidden, read) => hasFresh(visibleNews(hidden, all), read, all);
+  assert.deepEqual([seen([], "3"), seen([], "2"), seen([], ""), seen(["3"], "3"), seen(["3"], "2"), seen(["3"], "1"), seen(["1", "2", "3"], "")], [false, true, true, false, false, true, false]);
 });

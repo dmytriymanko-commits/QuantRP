@@ -160,6 +160,10 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .idea { display: inline-flex; align-items: center; gap: .35rem; height: 30px; padding: 0 .7rem 0 .5rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; }
 .idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; }
 
+/* ---- A section of the menu that the mouse holds */
+.nav button { touch-action: none; user-select: none; } .nav[data-sorting] button { transition: transform .16s; } .nav[data-sorting] .held { z-index: 1; transition: none; cursor: grabbing; background: var(--solid); color: var(--ink); box-shadow: 0 6px 16px rgb(0 0 0 / .35); }
+.news li > .rowed { justify-content: space-between; flex-wrap: nowrap; } .cross { display: inline-flex; align-items: center; gap: .35rem; flex: none; min-width: 26px; height: 26px; padding: 0 5px; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; white-space: nowrap; cursor: pointer; } .cross svg.i { width: 1rem; height: 1rem; } .cross[data-sure] { padding-right: .7rem; color: var(--bad); }
+
 /* ---- The administrator's desk */
 .me { position: relative; } .me .count { position: absolute; top: 2px; left: calc(50% + 10px); margin: 0; }
 .desk { flex: 1; min-height: 0; margin: 0 -22px; padding: 0 22px 20px; } .desk > .form { padding: 0; margin: 0 0 18px; }
