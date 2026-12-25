@@ -1,7 +1,7 @@
 {
   "name": "quant-binder",
   "productName": "Quant Binder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Біндер-планшет для Quant RP by Lil Beagle",
   "author": "Lil Beagle",
   "private": true,
