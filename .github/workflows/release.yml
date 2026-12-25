@@ -1,0 +1,29 @@
+name: Перевірка і випуск
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:windows
+      # A version is released once: the first time it reaches main.
+      - id: version
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! gh release view "v$v" >/dev/null 2>&1; then echo "publish=always" >> "$GITHUB_OUTPUT"; else echo "publish=never" >> "$GITHUB_OUTPUT"; fi
+      - run: npx electron-builder --win --publish ${{ steps.version.outputs.publish }}
+        env: { GH_TOKEN: "${{ github.token }}" }

@@ -1,0 +1,276 @@
+const { call, onState, onNote } = window.binder;
+
+/** h("p.hint", {onclick}, "text", child): text is always text, never markup. */
+function h(tag, props, ...children) {
+  if (props instanceof Node || typeof props !== "object" || Array.isArray(props) || props === null) { children.unshift(props); props = {}; }
+  const [name, ...classes] = tag.split(".");
+  const el = document.createElement(name);
+  if (classes.length) el.className = classes.join(" ");
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k in el && typeof v !== "string") el[k] = v;
+    else if (v !== undefined && v !== false && v !== null) el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...children.flat(3).filter((c) => c !== null && c !== undefined && c !== false && c !== ""));
+  return el;
+}
+const ICONS = {
+  binder: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10M18.5 10h.01", laws: "M12 4v16M7 20h10M5 7h14M5 7l-3 6a3.2 3.2 0 0 0 6 0zM19 7l-3 6a3.2 3.2 0 0 0 6 0z",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  power: "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0", hide: "M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.5M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9.6 9.6 0 0 0 4-.9M10 10a3 3 0 0 0 4 4",
+  play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", down: "M12 5v14M6 13l6 6 6-6",
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "i"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[name]); svg.append(path);
+  return svg;
+}
+const $ = (id) => document.getElementById(id);
+const plural = (n, one, few, many) => `${n} ${{ one, few }[new Intl.PluralRules("uk").select(n)] ?? many}`;
+const KEY = { num: "Num ", numadd: "Num +", numsub: "Num −", nummult: "Num ×", numdiv: "Num ÷", numdec: "Num ." };
+const keyName = (k) => KEY[k] ?? (/^num\d$/.test(k) ? `Num ${k[3]}` : k);
+const keysOf = (hotkey) => hotkey.split(/\+(?=.)/).map(keyName);
+const day = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", year: "numeric" });
+const when = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
+
+let state = await call("state");
+const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1 };
+/** Runs a request and shows what went wrong. True when it went well. */
+async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
+
+function say(text, kind = "info", go) {
+  if (kind === "law" && at.page === "laws" && document.hasFocus() && !go?.startsWith("law:")) return;
+  const note = h(go ? "button.note" : "div.note", go ? { onclick: () => { note.remove(); follow(go); } } : {}, text);
+  note.classList.add(kind);
+  while ($("notes").children.length > 2) $("notes").firstChild.remove();
+  $("notes").append(note);
+  setTimeout(() => note.remove(), kind === "law" ? 15_000 : 6000);
+}
+function follow(go) { if (go.startsWith("law:")) { at.page = "laws"; openLaw(go.slice(4)); } else open(go); }
+function open(page) {
+  if (page === "laws") document.querySelectorAll(".note.law").forEach((n) => n.remove());
+  Object.assign(at, { page, edit: null }); if (page === "news") call("readNews"); render(true);
+}
+
+// ---- Frame
+let taps = 0, tapTimer;
+function brand(big) {
+  const b = h(big ? "div.brand" : "button.brand", { "aria-label": "Beagle Family by Lil Beagle", onclick: () => {
+    clearTimeout(tapTimer); tapTimer = setTimeout(() => (taps = 0), 1500);
+    if (++taps < 5 || document.querySelector(".beagle")) return;
+    taps = 0;
+    const dog = h("div.beagle", h("img", { src: "art/run.svg", alt: "" }));
+    dog.addEventListener("animationend", (e) => e.target === dog && dog.remove());
+    document.querySelector(".screen").append(dog);
+  } }, h("img", { src: "art/logo.webp", alt: "" }), h("span", "Beagle Family"), h("small", "by Lil Beagle"));
+  return b;
+}
+function whatsNew(fresh) {
+  const svg = penned.cloneNode(true);
+  const b = h("button.whats-new", { onclick: () => open("news"), "aria-current": at.page === "news" && "page", title: fresh ? "Є оновлення" : "" }, h("span.bulb"), svg);
+  b.classList.toggle("fresh", fresh);
+  if (fresh && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const round = { duration: 6000, iterations: Infinity }, writing = 0.55;
+    for (const s of svg.querySelectorAll("[data-at]")) {
+      const [start, share] = s.dataset.at.split(" ").map(Number);
+      s.style.strokeDasharray = "1 2";
+      s.animate([{ strokeDashoffset: 1.1, offset: 0 }, { strokeDashoffset: 1.1, offset: start * writing }, { strokeDashoffset: 0, offset: Math.min(1, (start + share) * writing) }, { strokeDashoffset: 0, offset: 1 }], round);
+    }
+    svg.animate([{ opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0, offset: .98 }, { opacity: 0 }], round);
+  }
+  return b;
+}
+const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
+const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["profile", "Профіль", "profile"], ["settings", "Налаштування", "settings"]];
+let sideKey, side;
+function sidebar() {
+  const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
+  // Rebuilt only when it says something new, so the handwriting and the neon run on undisturbed.
+  const key = JSON.stringify([at.page, changed, fresh, state.user]);
+  if (key === sideKey) return side;
+  sideKey = key;
+  const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page" }, icon(i), name, page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
+  return side = h("aside.side", brand(), h("nav.nav", { "aria-label": "Розділи" }, NAV.map(item)), whatsNew(fresh),
+    h("button.me", { onclick: () => open("profile") }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`))));
+}
+function bar() {
+  $("clock").textContent = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+  const [dot, text] = !state.user ? ["", "Вхід не виконано"] : state.running ? ["on", "Надсилаю в чат"] : state.game.found ? ["on", "Гру знайдено"] : ["wait", "Чекаю на гру"];
+  $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
+  const on = state.settings.on;
+  $("tools").replaceChildren(...[
+    state.user && h("button.tool.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, icon("power"), on ? "Увімкнено" : "Вимкнено"),
+    h("button.tool", { onclick: () => call("hide"), title: `Приховати (${state.settings.showKey})`, "aria-label": "Приховати планшет" }, icon("hide")),
+  ].filter(Boolean));
+}
+
+// ---- Sign-in
+function gate() {
+  const id = h("input", { inputmode: "numeric", autocomplete: "off", placeholder: "Наприклад, 1234567890123456789" });
+  return h("div.gate", brand(true), h("div", h("h1", "Біндер для Quant RP"),
+    state.needsClientId ? [h("p.hint", "Вхід ще не налаштовано. Вставте Client ID застосунку Discord, у якому ввімкнено Public Client."),
+      h("form", { onsubmit: (e) => { e.preventDefault(); ask("setClientId", id.value); } }, h("label", "Client ID", id), h("button.btn", "Зберегти"))]
+      : state.signing ? [h("p", "Підтвердьте вхід у браузері, що відкрився. Планшет увійде сам."), h("button.btn.second", { onclick: () => call("cancelSignIn") }, "Скасувати")]
+        : [h("p.hint", "Увійти можна лише через Discord. Планшет побачить ваше ім'я та аватар, але не повідомлення й не сервери."), h("button.btn.discord", { onclick: () => ask("signIn") }, "Увійти через Discord")],
+    h("p.hint", `Версія ${state.version}`)));
+}
+
+// ---- Binder
+function binderPage() {
+  const folders = [...new Set(state.binds.map((b) => b.folder))];
+  if (at.folder && !folders.includes(at.folder)) at.folder = "";
+  const shown = state.binds.filter((b) => !at.folder || b.folder === at.folder);
+  const tab = (name, label) => h("button", { "aria-pressed": String(at.folder === name), onclick: () => { at.folder = name; render(true); } }, label);
+  const row = (b) => {
+    const live = state.running === b.id, bad = state.failedKeys.includes(b.hotkey);
+    const li = h("li.bind", h("div.keys", bad ? { title: "Цю клавішу зайняла інша програма. Оберіть іншу." } : {}, b.hotkey ? keysOf(b.hotkey).map((k) => h(`kbd.key${bad ? ".bad" : ""}`, k)) : h("span.key.none", "без клавіші")),
+      h("div", h("h2", b.title), h("p", b.text.split("\n").map((l) => l.trim()).filter(Boolean).join("  "))),
+      h("div.acts", h("button.tool", { onclick: () => ask("fire", b.id), title: live ? "Зупинити" : "Надіслати в гру", "aria-label": `${live ? "Зупинити" : "Надіслати в гру"}: ${b.title}` }, icon(live ? "stop" : "play")),
+        h("button.tool", { onclick: () => { at.edit = b; render(true); }, title: "Змінити", "aria-label": `Змінити: ${b.title}` }, icon("edit"))));
+    li.classList.toggle("live", live);
+    return li;
+  };
+  return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд")),
+    !state.settings.on && h("div.alert", h("p", "Біндер вимкнено, клавіші в грі не діють."), h("button.btn", { onclick: () => call("power") }, "Увімкнути")),
+    state.game.needsAdmin && h("div.alert", h("p", "Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст."), h("button.btn", { onclick: () => call("asAdmin") }, "Перезапустити біндер так само")),
+    folders.length > 1 && h("div.tabs", tab("", "Усі"), folders.map((f) => tab(f, f))),
+    shown.length ? h("ul.binds.scroll", shown.map(row)) : h("div.empty", h("p", "Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням.")));
+}
+
+let capturing;
+/** A button that takes the next pressed key. */
+function capture(value, except, onpick, clear = true) {
+  let hotkey = value ?? "";
+  const b = h("button.capture", { type: "button" }), off = h("button.link", { type: "button", onclick: () => { hotkey = ""; draw(); onpick(""); } }, "Прибрати");
+  const draw = (now) => { b.classList.toggle("now", Boolean(now)); b.replaceChildren(...(now ? ["Натисніть клавіші, Esc скасує"] : hotkey ? keysOf(hotkey).flatMap((k) => [h("kbd.key", k), " "]) : ["Обрати клавішу"])); off.hidden = !hotkey || !clear; };
+  const stop = () => { if (capturing !== stop) return; capturing = null; removeEventListener("keydown", key, true); removeEventListener("blur", stop); call("choosing", false); draw(); };
+  const key = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.code === "Escape") return stop();
+    const { code, ctrlKey, altKey, shiftKey, metaKey } = e;
+    const r = await call("hotkey", { code, ctrlKey, altKey, shiftKey, metaKey }, except);
+    if (r.error) return say(r.error, "error");
+    if (r.hotkey) { const before = hotkey; hotkey = r.hotkey; stop(); if (await onpick(hotkey) === false) { hotkey = before; draw(); } }
+  };
+  b.addEventListener("click", () => { capturing?.(); capturing = stop; call("choosing", true); addEventListener("keydown", key, true); addEventListener("blur", stop); draw(true); });
+  draw();
+  return h("div.rowed", b, off);
+}
+function editPage() {
+  const b = at.edit, close = () => { capturing?.(); at.edit = null; render(true); };
+  let hotkey = b.hotkey ?? "";
+  const title = h("input", { value: b.title ?? "", maxlength: "60", placeholder: "Кайданки" }), folder = h("input", { value: b.folder ?? "", maxlength: "30", list: "folders", placeholder: "Мої" });
+  const text = h("textarea", { maxlength: "4000", spellcheck: "false", placeholder: "/me дістає кайданки\n[пауза 2]\n/do Кайданки застібнуті." }); text.value = b.text ?? "";
+  const enter = h("input", { type: "checkbox" }); enter.checked = b.enter !== false;
+  const add = (s) => () => { text.setRangeText(s, text.selectionStart, text.selectionEnd, "end"); text.focus(); };
+  const remove = h("button.btn.danger.push", { type: "button", onclick: async () => { if (!remove.dataset.sure) { remove.dataset.sure = "1"; remove.textContent = "Точно видалити?"; setTimeout(() => { delete remove.dataset.sure; remove.textContent = "Видалити"; }, 4000); return; } await call("deleteBind", b.id); close(); } }, "Видалити");
+  return h("section.page", h("div.head", h("h1", b.id ? "Змінити бінд" : "Новий бінд")), h("form.form.scroll", { onsubmit: async (e) => {
+    e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, text: text.value, hotkey, enter: enter.checked })) close();
+  } },
+    h("div.two", h("label", "Назва", title), h("label", "Папка", folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].map((f) => h("option", { value: f }))))),
+    h("label", "Що надіслати в чат", text), h("div.rowed", h("span.hint", "Кожен рядок окреме повідомлення. Вставити:"), h("div.chips", ["{ім'я}", "{посада}", "{жетон}", "{час}", "{дата}"].map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add("\n[пауза 2]\n") }, "[пауза 2]"))),
+    h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = k; })),
+    h("label.check", enter, "Надсилати одразу. Без позначки текст лишиться в чаті, і Enter натиснете ви"),
+    h("div.rowed", h("button.btn", "Зберегти"), h("button.btn.second", { type: "button", onclick: close }, "Скасувати"), b.id && remove)));
+}
+
+// ---- Laws
+const MARK = { new: "Новий закон", changed: "Є зміни", gone: "Прибрано з форуму" };
+let lawText = null;
+async function openLaw(id, hit = -1) { at.law = id; at.hit = hit; lawText = await call("law", id); render(true); }
+let found = [];
+function lawsPage() {
+  const L = state.laws;
+  const input = h("input", { type: "search", value: at.query, placeholder: "Пошук у законах", "aria-label": "Пошук у законах" });
+  const items = h("ul.scroll");
+  const fillList = () => items.replaceChildren(...(at.query.trim() ? found.length ? found.map((f) => h("li", h("button", { onclick: () => openLaw(f.id, f.at) }, f.title, h("span.found", f.text.length > 130 ? `${f.text.slice(0, 130)}…` : f.text)))) : [h("li.hint", "Нічого не знайдено.")]
+    : L.list.map((l) => h("li", h("button", { onclick: () => openLaw(l.id), "aria-current": at.law === l.id && "true" }, l.title, l.kind && h("span.mark", MARK[l.kind]))))));
+  input.addEventListener("input", async () => { const q = at.query = input.value; const r = q.trim() ? await call("searchLaws", q) : []; if (q === at.query) { found = r; fillList(); } });
+  fillList();
+  const sync = L.busy ? (L.total ? `Перевіряю: ${L.done} з ${L.total}` : "Перевіряю форум") : L.checkedAt ? `Звірено ${when.format(L.checkedAt)}` : "Ще не звірено";
+  return h("section.laws", h("div.index", input, items, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: "Звірити з форумом зараз", "aria-label": "Звірити з форумом зараз" }, icon("refresh")))), reader(L));
+}
+function reader(L) {
+  const trouble = L.problem === "person" ? h("div.alert", h("p", "Форум просить підтвердити, що ви людина. Відкриється вікно форуму: пройдіть перевірку, далі планшет упорається сам."), h("button.btn", { onclick: () => call("checkLawsWithPerson") }, "Відкрити форум"))
+    : L.problem === "offline" ? h("div.alert", h("p", "Не вдалося прочитати форум. Планшет спробує ще раз за пів години."), h("button.btn", { onclick: () => call("checkLaws") }, "Спробувати зараз"))
+      : L.problem === "part" ? h("div.alert", h("p", "Кілька законів прочитати не вдалося, для них показано попередній текст.")) : null;
+  if (!lawText) return h("div.reader", h("div.blank", trouble, h("h1", L.list.length ? "Оберіть закон зліва" : L.busy ? "Завантажую законодавчу базу" : "Законів ще немає"),
+    h("p.hint", L.list.length ? "Планшет звіряє тексти з форумом кожні пів години. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився»." : "Перше завантаження з форуму триває кілька хвилин. Планшетом уже можна користуватися.")));
+  const text = h("div.law.scroll", lawText.paragraphs.map((p) => h("p", p.map(([k, v]) => k === "=" ? v : h(k === "+" ? "ins" : "del", v)))));
+  if (at.hit >= 0) {
+    // The search counts the paragraphs of the text as it is now, without the removed ones.
+    const now = lawText.paragraphs.map((p, i) => [p, i]).filter(([p]) => p.some(([k]) => k !== "-")), el = text.children[now[at.hit]?.[1]];
+    el?.classList.add("hit"); requestAnimationFrame(() => el?.scrollIntoView({ block: "center" }));
+  }
+  let step = -1;
+  const next = () => { const all = [...text.children].filter((p) => p.querySelector("ins, del")); if (all.length) all[step = (step + 1) % all.length].scrollIntoView({ block: "center", behavior: "smooth" }); };
+  const n = plural(lawText.changes, "місце", "місця", "місць");
+  return h("div.reader", trouble, h("header", h("h1", lawText.title), h("button.link", { onclick: () => call("openLaw", lawText.id) }, "На форумі")), text,
+    lawText.kind && h("div.ack", h("p", lawText.kind === "new" ? "Це новий закон." : lawText.kind === "gone" ? "Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку." : ["Змінено ", n, ": ", h("ins", "додане"), " і ", h("del", "вилучене"), "."]),
+      lawText.kind === "changed" && h("button.btn.second", { onclick: next }, icon("down"), "До зміни"),
+      h("button.btn", { onclick: async () => { const { id, kind } = lawText; await call("acknowledge", id); if (kind === "gone") { lawText = null; at.law = null; render(true); } else openLaw(id); } }, "Ознайомився")));
+}
+
+// ---- The rest
+function profilePage() {
+  const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
+  return h("section.page", h("div.head", h("h1", "Профіль")), h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
+    h("p.hint", "Ці дані підставляються в бінди замість {ім'я}, {посада} та {жетон}."), field("name", "Ім'я в грі", "Іван Коваль"), h("div.two", field("rank", "Посада або звання", "сержант"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
+    h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Бінди залишаться на цьому комп'ютері до наступного входу.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
+}
+function settingsPage() {
+  const s = state.settings, u = state.update;
+  const row = (title, hint, control) => h("div.set", h("div", h("h2", title), hint && h("p.hint", hint)), control);
+  const range = (key, min, max, step, show) => { const o = h("output", show(s[key])), i = h("input", { type: "range", min: String(min), max: String(max), step: String(step), oninput: () => (o.textContent = show(Number(i.value))), onchange: () => call("set", key, Number(i.value)) }); i.value = s[key]; return h("div", i, o); };
+  const percent = (v) => `${Math.round(v * 100)}%`, seconds = (v) => `${(v / 1000).toLocaleString("uk-UA", { maximumFractionDigits: 2 })} с`;
+  const chat = h("select", { onchange: () => ask("set", "chatKey", chat.value) }, [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((c) => h("option", { value: c, selected: c === s.chatKey }, c)));
+  const mode = h("select", { onchange: () => call("set", "mode", mode.value) }, h("option", { value: "type", selected: s.mode === "type" }, "Друкувати по літерах"), h("option", { value: "paste", selected: s.mode === "paste" }, "Вставляти через Ctrl+V"));
+  const notify = h("input", { type: "checkbox", onchange: () => call("set", "notifyLaws", notify.checked) }); notify.checked = s.notifyLaws;
+  const UPDATE = { none: "Нові версії завантажуються самі.", latest: "У вас найновіша версія.", loading: `Завантажую версію ${u.version}.`, ready: `Версія ${u.version} готова. Вона встановиться сама, коли ви не граєте.`, failed: "Не вдалося перевірити оновлення. Планшет спробує ще раз." };
+  const add = h("button.link", { type: "button", onclick: async () => { add.textContent = "Перейдіть у вікно гри"; const r = await ask("addGame"); if (r.name) say(`Додано ${r.name}.`); render(true); } }, "Додати іншу програму");
+  return h("section.page", h("div.head", h("h1", "Налаштування")), h("div.form.scroll",
+    row("Показати або приховати планшет", null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), false)), row("Увімкнути або вимкнути біндер", "Діє в грі та коли планшет відкрито.", capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k))),
+    row("Клавіша чату в грі", null, chat), row("Як вводити текст", "Якщо в чаті бракує літер, спробуйте інший спосіб.", mode),
+    row("Пауза після відкриття чату", "Збільште, якщо зникає початок фрази.", range("openDelay", 50, 1000, 50, seconds)), row("Пауза між повідомленнями", "Замала пауза схожа на флуд у чаті.", range("lineDelay", 300, 5000, 100, seconds)),
+    row("Розмір планшета", null, range("size", .7, 1.4, .05, percent)), row("Непрозорість", null, range("opacity", .4, 1, .05, percent)),
+    row("Сповіщати Windows про зміни в законах", null, notify),
+    row("Програми гри", "Бінди діють лише в цих програмах. Щоб планшет був видно поверх гри, оберіть у її налаштуваннях графіки вікно без рамки.", h("div.field", s.games.map((g) => h("div.rowed", g, h("button.link", { type: "button", onclick: () => call("removeGame", g) }, "Прибрати"))), add)),
+    row(`Версія ${state.version}`, UPDATE[u.status], u.status === "ready" ? h("button.btn", { onclick: () => call("update") }, "Оновити зараз") : h("button.btn.second", { onclick: () => call("checkUpdate"), disabled: u.status === "loading" }, "Перевірити")),
+    row("Вийти з програми", "Якщо лише приховати планшет, він і далі працює біля годинника Windows.", h("button.btn.danger", { onclick: () => call("quit") }, "Вийти"))));
+}
+let unread = "";
+function newsPage() {
+  return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
+}
+
+const PAGES = { binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
+// What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
+const NEEDS = { binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
+let drawn;
+function render(force) {
+  bar();
+  if (!state.user) { const key = JSON.stringify([state.needsClientId, state.signing]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
+  if (at.page === "news" && state.newsRead !== state.news[0].version) unread = state.news[0].version; else if (at.page !== "news") unread = "";
+  const key = at.page + JSON.stringify(NEEDS[at.page]());
+  const shell = document.querySelector(".shell"), s = sidebar();
+  if (!force && key === drawn && shell) { if (shell.firstChild !== s) shell.firstChild.replaceWith(s); return; }
+  drawn = key;
+  if (capturing && !force) return;
+  const same = !force && shell, places = same ? [...document.querySelectorAll(".scroll")].map((e) => e.scrollTop) : [];
+  const typing = same && document.activeElement?.type === "search" ? document.activeElement.selectionStart : -1;
+  const page = PAGES[at.page]();
+  if (shell) { if (shell.firstChild !== s) shell.firstChild.replaceWith(s); shell.lastChild.replaceWith(page); } else $("view").replaceChildren(h("div.shell", s, page));
+  document.querySelectorAll(".scroll").forEach((e, i) => { if (places[i]) e.scrollTop = places[i]; });
+  if (typing >= 0) { const i = document.querySelector("input[type=search]"); i?.focus(); i?.setSelectionRange(typing, typing); }
+}
+
+onState(async (next) => {
+  state = next;
+  // The open law may have changed on the forum while it is on the screen.
+  if (state.user && lawText && state.laws.list.find((l) => l.id === lawText.id)?.changedAt !== lawText.changedAt) lawText = await call("law", lawText.id);
+  render();
+});
+onNote(({ text, kind, go, open: now }) => now ? follow(go) : say(text, kind, go));
+setInterval(bar, 10_000);
+render(true);
