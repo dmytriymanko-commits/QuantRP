@@ -154,11 +154,19 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .note { display: block; width: 100%; padding: .8rem 1.1rem; border: 1px solid var(--edge); border-radius: calc(18px * var(--r)); background: var(--solid); box-shadow: 0 14px 34px rgb(0 0 0 / .45); text-align: left; font-size: .9rem; } button.note { cursor: pointer; } .note.error { color: var(--bad); }
 .beagle { position: absolute; bottom: -8px; left: -150px; width: 140px; z-index: 6; pointer-events: none; animation: run 3.4s linear both; } .beagle img { display: block; width: 100%; animation: hop .34s ease-in-out infinite alternate; }
 @keyframes run { to { left: 105%; } } @keyframes hop { from { translate: 0 0; rotate: -3deg; } to { translate: 0 -16px; rotate: 4deg; } }
-@media (prefers-reduced-motion: reduce) { .brand small, .fresh .bulb, .beagle img { animation: none; } .fresh .bulb { box-shadow: 0 0 .5rem .12rem #35d46a; } }
+@media (prefers-reduced-motion: reduce) { .brand small, .fresh .bulb, .beagle img { animation: none; } .idea svg.i { animation: none !important; } .fresh .bulb { box-shadow: 0 0 .5rem .12rem #35d46a; } }
 
 /* ---- The idea button, by the clock in every look */
 .idea { display: inline-flex; align-items: center; gap: .35rem; height: 30px; padding: 0 .7rem 0 .5rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; }
-.idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; }
+.idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; color: var(--pen); filter: drop-shadow(0 0 3px var(--pen)); animation: loose 7s step-end infinite; }
+/* Only the outline of the bulb, like one with a loose contact: it burns, stutters, goes out and catches again. Never over three flashes a second. */
+@keyframes loose {
+  0%, 9%, 16%, 49%, 58%, 82%, 91% { opacity: 1; filter: drop-shadow(0 0 3px var(--pen)); }
+  6%, 13%, 55%, 88% { opacity: .3; filter: none; }
+  46%, 79% { opacity: .55; filter: none; }
+  62% { opacity: .15; filter: none; }
+  75% { opacity: .7; filter: drop-shadow(0 0 1px var(--pen)); }
+}
 
 /* ---- A section of the menu that the mouse holds */
 .nav button { touch-action: none; user-select: none; } .nav[data-sorting] button { transition: transform .16s; } .nav[data-sorting] .held { z-index: 1; transition: none; cursor: grabbing; background: var(--solid); color: var(--ink); box-shadow: 0 6px 16px rgb(0 0 0 / .35); }
