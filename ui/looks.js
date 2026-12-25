@@ -31,6 +31,35 @@ export function interfaceValue(key, value) {
   return CHOICES[key] && Object.hasOwn(CHOICES[key], value) ? value : undefined;
 }
 
+// ---- What a person made of the looks. Nothing they chose is thrown away.
+const OWN = Object.keys(PLAIN), WHOLE = ["look", ...OWN, "size", "opacity", "text", "icons"], SAVED_MAX = 12;
+const pick = (from, keys) => Object.fromEntries(keys.map((k) => [k, from[k]]));
+/** Another look: it comes with what the person had changed in it before, and the present one remembers its own changes. */
+export function wear(settings, id) {
+  const now = lookOf(settings.look).id;
+  settings.own = { ...settings.own, [now]: pick(settings, OWN) };
+  Object.assign(settings, PLAIN, settings.own[id], { look: id });
+}
+/** Saves the whole interface under a name; the same name is written over. Returns the name, or "" when there is no room. */
+export function keepInterface(settings, name) {
+  const saved = settings.saved ?? [], base = lookOf(settings.look).name;
+  let title = String(name ?? "").trim().slice(0, 30);
+  for (let n = 1; !title; n++) if (!saved.some((s) => s.name === `${base} ${n}`)) title = `${base} ${n}`;
+  const at = saved.findIndex((s) => s.name === title);
+  if (at < 0 && saved.length >= SAVED_MAX) return "";
+  const one = { name: title, ...pick(settings, WHOLE), look: lookOf(settings.look).id };
+  settings.saved = at < 0 ? [...saved, one] : saved.with(at, one);
+  return title;
+}
+export function useInterface(settings, name) {
+  const one = settings.saved?.find((s) => s.name === name);
+  if (!one) return false;
+  wear(settings, one.look);
+  Object.assign(settings, pick(one, WHOLE));
+  return true;
+}
+export const isWorn = (settings, one) => WHOLE.every((k) => (k === "look" ? lookOf(settings.look).id : settings[k]) === one[k]);
+
 // ---- Colours: whatever is chosen, the text stays readable.
 const parts = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const light = (hex) => { const [r, g, b] = parts(hex).map((v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };

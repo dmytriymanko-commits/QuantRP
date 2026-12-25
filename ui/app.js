@@ -1,4 +1,4 @@
-import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, lookOf, penOn } from "./looks.js";
+import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, isWorn, lookOf, penOn } from "./looks.js";
 import { hits, snippet, wordsOf } from "./find.js";
 const { call, onState, onNote } = window.binder;
 
@@ -381,6 +381,16 @@ function range(key, min, max, step, show, live) {
   return h("div", i, o);
 }
 const percent = (v) => `${Math.round(v * 100)}%`;
+/** The interfaces a person saved: one press puts one on, with all its colours and sizes. */
+function savedLooks(s) {
+  const name = h("input", { maxlength: "30", placeholder: "Назва, як-от «Нічний»", "aria-label": "Назва інтерфейсу" });
+  const saved = s.saved ?? [];
+  return h("div.saved", h("div", h("h2", "Мої інтерфейси"), h("p.hint", "Усе, що ви змінюєте тут, запам'ятовується одразу. Збережіть під назвою, щоб перемикатися одним натисканням.")),
+    h("form", { onsubmit: async (e) => { e.preventDefault(); const r = await ask("keepInterface", name.value); if (r.name) say(`Інтерфейс «${r.name}» збережено.`); } }, name, h("button.btn", "Зберегти")),
+    saved.length > 0 && h("ul", saved.map((one) => h("li", { "data-look": one.look, "aria-current": isWorn(s, one) && "true" },
+      h("button.wear", { type: "button", onclick: () => call("useInterface", one.name), title: `Увімкнути «${one.name}»` }, h("i", { style: `background:${one.pen || "var(--pen)"}; box-shadow: 0 0 0 4px ${one.wall || "var(--wall)"}` }), h("span", one.name)),
+      h("button.drop", { type: "button", onclick: () => call("dropInterface", one.name), title: "Видалити", "aria-label": `Видалити «${one.name}»` }, "×")))));
+}
 function interfaceTab() {
   const s = state.settings, now = lookOf(s.look), css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const mini = (l) => h(`span.mini.at-${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
@@ -392,6 +402,7 @@ function interfaceTab() {
   const wide = (el) => { el.classList.add("wide"); return el; };
   return [
     h("div.looks", LOOKS.map((l) => h("button", { type: "button", "aria-pressed": String(l === now), onclick: () => call("set", "look", l.id) }, mini(l), h("span", l.name)))),
+    savedLooks(s),
     row("Розмір шрифту", null, range("text", .85, 1.3, .05, percent, (text) => dress({ ...s, text }))), row("Розмір іконок", null, range("icons", .8, 1.6, .1, percent, (icons) => dress({ ...s, icons }))),
     wide(row("Колір обоїв", null, colours("wall", WALLS, "Обої"))), wide(row("Колір акценту", null, colours("pen", PENS, "Акцент"))),
     row("Шрифт", null, pick("font", FONTS)), row("Меню", null, pick("nav", NAVS)), row("Список біндів", null, pick("binds", LISTS)), row("Кути", null, pick("corners", CORNERS)),

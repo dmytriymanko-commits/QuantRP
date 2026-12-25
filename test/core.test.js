@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { STARTER, cleanBind, fill, missing, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
 import { install, packed } from "../src/shop.js";
+import { PLAIN, isWorn, keepInterface, useInterface, wear } from "../ui/looks.js";
+import { openStore } from "../src/store.js";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { hits, snippet, wordsOf } from "../ui/find.js";
 import { compare, diff } from "../src/diff.js";
 import * as L from "../src/laws.js";
@@ -144,4 +149,24 @@ test("another bind takes the place of the running one", async () => {
   let second; const r = rig({ after: (t, s) => { if (t === "раз") second = s.send(bind("2", "інше"), {}, set); } });
   await r.sender.send(bind("1", "раз\nдва"), {}, set); await second;
   assert.ok(!r.log.includes("два")); assert.ok(r.log.includes("інше"));
+});
+
+test("each look remembers its changes, and a saved interface comes back whole", () => {
+  const s = { ...PLAIN, look: "", size: 1, opacity: 1, text: 1, icons: 1, wall: "#123456", nav: "rail" };
+  wear(s, "ember"); assert.equal(s.wall, "#123456", "choosing the same look again loses nothing");
+  wear(s, "neon"); assert.deepEqual([s.look, s.wall, s.nav], ["neon", "", ""]);
+  s.pen = "#ffffff"; s.text = 1.2; wear(s, "ember"); assert.deepEqual([s.wall, s.nav, s.pen], ["#123456", "rail", ""]);
+  assert.equal(keepInterface(s, " Нічний "), "Нічний"); assert.equal(keepInterface(s, ""), "Жар 1"); assert.ok(isWorn(s, s.saved[0]));
+  s.text = .9; wear(s, "day"); assert.ok(!isWorn(s, s.saved[0]));
+  assert.ok(useInterface(s, "Нічний")); assert.deepEqual([s.look, s.wall, s.text], ["ember", "#123456", 1.2]); assert.ok(!useInterface(s, "нема"));
+  keepInterface(s, "Нічний"); assert.equal(s.saved.length, 2);
+  for (let i = 0; i < 10; i++) assert.ok(keepInterface(s, "")); assert.equal(keepInterface(s, "ще"), ""); assert.ok(keepInterface(s, "Нічний"));
+});
+test("what was saved is there after a restart, even when the file is spoiled", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "store-")), "a", "binder.json"), open = () => openStore(file, () => ({ settings: {} }));
+  const one = open(); one.data.settings.look = "neon"; one.save();
+  assert.equal(open().data.settings.look, "neon");
+  writeFileSync(file, "\0\0\0"); const two = open(); assert.equal(two.data.settings.look, "neon"); two.save();
+  assert.equal(open().data.settings.look, "neon");
+  let trouble; writeFileSync(join(file, "../x"), ""); openStore(join(file, "../x/y.json"), () => ({}), (e) => (trouble = e)).save(); assert.ok(trouble);
 });

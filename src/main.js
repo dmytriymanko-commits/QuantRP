@@ -14,7 +14,7 @@ import { install, packed } from "./shop.js";
 import { codeOf, createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
-import { PLAIN, interfaceValue } from "../ui/looks.js";
+import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
 const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
@@ -23,7 +23,7 @@ app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
 async function start() {
-  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }));
+  const store = openStore(join(app.getPath("userData"), "binder.json"), () => ({ settings: {}, people: {}, session: null, place: null }), (e) => { console.error("save:", e.message); note("Не вдалося зберегти зміни на диск. Перевірте, чи є на ньому місце.", "error"); });
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   const site = createSite({ url: SITE });
@@ -258,9 +258,7 @@ async function start() {
       else if (key === "look" || key in PLAIN) {
         const kept = interfaceValue(key, value);
         if (kept === undefined) return;
-        // Another look comes as it was drawn; the sizes stay, they are for the eyes.
-        if (key === "look") Object.assign(settings, PLAIN);
-        settings[key] = kept;
+        if (key === "look") wear(settings, kept); else settings[key] = kept;
       }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: `Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
@@ -275,6 +273,14 @@ async function start() {
       if (key === "opacity") win.setOpacity(settings.opacity);
       push();
     },
+    keepInterface(name) {
+      const kept = keepInterface(settings, name);
+      if (!kept) return { error: "Збережено вже 12 інтерфейсів. Видаліть зайвий." };
+      store.save(); push();
+      return { name: kept };
+    },
+    useInterface(name) { if (useInterface(settings, name)) { store.save(); resize(); win.setOpacity(settings.opacity); push(); } },
+    dropInterface(name) { settings.saved = (settings.saved ?? []).filter((s) => s.name !== name); store.save(); push(); },
     plainInterface() {
       const { size, opacity, text, icons } = DEFAULTS;
       Object.assign(settings, PLAIN, { size, opacity, text, icons });
