@@ -256,7 +256,7 @@ function range(key, min, max, step, show, live) {
 const percent = (v) => `${Math.round(v * 100)}%`;
 function interfaceTab() {
   const s = state.settings, now = lookOf(s.look), css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const mini = (l) => h(`span.mini.${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
+  const mini = (l) => h(`span.mini.at-${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
   const pick = (key, names) => { const el = h("select", { onchange: () => call("set", key, el.value) }, h("option", { value: "", selected: !s[key] }, "Як у вигляді"), Object.entries(names).map(([v, name]) => h("option", { value: v, selected: s[key] === v }, name))); return el; };
   const colours = (key, list, what) => {
     const own = h("input", { type: "color", value: s[key] || css(`--${key}`), title: "Свій колір", "aria-label": `${what}: свій колір`, oninput: () => dress({ ...s, [key]: own.value }), onchange: () => call("set", key, own.value) });
