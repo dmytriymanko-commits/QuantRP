@@ -7,6 +7,7 @@ import { hasFresh, visibleNews } from "../src/news.js";
 import { inOrder, moved } from "../ui/order.js";
 import { install, packed } from "../src/shop.js";
 import { PLAIN, isWorn, keepInterface, useInterface, wear } from "../ui/looks.js";
+import { createPictures, kindOf, spot } from "../src/pictures.js";
 import { openStore } from "../src/store.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -210,4 +211,21 @@ test("only the categories a person made stay, and no bind is lost", () => {
 test("the marks work in English too", () => {
   assert.equal(fill("{name}, {badge}", { name: "Ann", badge: "7" }), "Ann, 7"); assert.deepEqual(missing("{badge}", {}), ["жетон"]);
   assert.deepEqual(steps("a\n[pause 2]\nb")[1], { wait: 2000 });
+});
+
+test("a bind may show a picture instead of writing", () => {
+  const pics = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "pictures")), png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const id = pics.put(png); assert.match(id, /^[0-9a-f]{32}\.png$/); assert.equal(pics.put(png), id); assert.ok(pics.has(id)); assert.deepEqual(pics.read(id), png);
+  assert.equal(pics.put(Buffer.from("just words")), ""); assert.equal(pics.read("../binder.json"), null);
+  for (const [head, kind] of [["GIF89a", "gif"], ["\xff\xd8\xff\xe0", "jpg"], ["RIFF0000WEBP", "webp"], ["BM", "bmp"], ["\0\0\0\x1cftypavif", "avif"], ["\0\0\0\x1cftypheic", ""], ["<?xml version='1.0'?>\n<svg xmlns=''/>", "svg"], ["<html>", ""]]) assert.equal(kindOf(Buffer.from(head, "latin1")), kind, head);
+  assert.ok(cleanBind({ image: "" }).error); assert.ok(cleanBind({ image: "../../x.png" }).error);
+  const { bind } = cleanBind({ image: id, title: "Карта", hotkey: "F6", place: 99, scale: 7, text: "зайве" });
+  assert.deepEqual([bind.text, bind.place, bind.scale], ["", 4, 1]);
+  const word = { folder: "", title: "Слово", text: "х", hotkey: "", enter: true };
+  assert.equal(packed([{ ...bind, id: "1" }, word], [""]).length, 1, "pictures do not go to the shop");
+  const other = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "pictures")), file = toFile([{ ...bind, id: "1" }, word], "", pics), opts = { taken: {}, chatKey: "T", pictures: other };
+  const got = fromFile(file, [], opts); assert.equal(got.added, 2); assert.deepEqual([got.binds[0].image, got.binds[0].hotkey, got.binds[0].scale], [id, "F6", 1]); assert.ok(other.has(id));
+  assert.equal(fromFile(file, got.binds, opts).skipped, 2); assert.equal(fromFile(JSON.stringify([{ text: "", picture: "AAAA" }, { text: "а" }]), [], opts).added, 1);
+  assert.deepEqual(spot({ x: 100, y: 0, width: 1000, height: 600 }, 8, .5), { x: 600, y: 300, width: 500, height: 300 });
+  other.tidy(id); assert.ok(other.has(id)); other.tidy("nothing"); assert.ok(!other.has(id));
 });

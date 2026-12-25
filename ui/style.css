@@ -233,12 +233,20 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .wide { grid-template-columns: minmax(0, 1fr) 380px; }
 
 /* ---- Under the cursor a button loses its fill and stands out of the tablet; pressed, it sinks. */
-button:not(.link, .note, .brand, .whats-new, .swatches *) { transition: box-shadow .16s, translate .16s, background-color .16s, color .16s; }
-button:not(.link, .note, .brand, .whats-new, .swatches *, :disabled):hover {
+button:not(.link, .note, .brand, .whats-new, .swatches *, .spots *) { transition: box-shadow .16s, translate .16s, background-color .16s, color .16s; }
+button:not(.link, .note, .brand, .whats-new, .swatches *, .spots *, :disabled):hover {
   background: transparent; color: var(--ink); translate: 0 -1px;
   box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .34), inset 0 -3px 5px rgb(0 0 0 / .26), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), 0 5px 12px rgb(0 0 0 / .38);
 }
-button:not(.link, .note, .brand, .whats-new, .swatches *, :disabled):hover:active { translate: 0 1px; box-shadow: inset 0 3px 6px rgb(0 0 0 / .4), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
+button:not(.link, .note, .brand, .whats-new, .swatches *, .spots *, :disabled):hover:active { translate: 0 1px; box-shadow: inset 0 3px 6px rgb(0 0 0 / .4), 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 .btn.danger:not(:disabled):hover { color: var(--bad); }
 .swatches button:hover, .swatches .own:hover { scale: 1.12; }
 @media (prefers-reduced-motion: reduce) { button { transition: none !important; } }
+/* Binds that show a picture. */
+.thumb { height: 3rem; min-width: 0; } .thumb img { display: block; max-width: 100%; height: 100%; object-fit: contain; object-position: left; border-radius: calc(8px * var(--r)); }
+[data-binds=rows] .thumb { height: 1.8rem; }
+.full { justify-items: stretch; } .nopicture { display: grid; justify-items: center; gap: 12px; padding: 34px 24px; border: 1px dashed var(--soft); border-radius: calc(18px * var(--r)); text-align: center; } .nopicture .hint { max-width: 52ch; }
+.picture { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: center; } .beside { display: grid; gap: 14px; justify-items: start; } .beside .full { width: 100%; } .sizer { flex-wrap: nowrap; } .sizer input { flex: 1; min-width: 0; }
+.stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(14px * var(--r)); background: linear-gradient(#54697c, #33404b 60%, #23292e); } .stage img { position: absolute; object-fit: contain; }
+.spots { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); } .spots button { border: 0; background: none; cursor: pointer; } .spots button:hover { background: rgb(255 255 255 / .16); } .spots button:focus-visible { outline: 2px solid var(--pen); outline-offset: -3px; }
+.spots button::before { content: ""; display: block; width: 7px; height: 7px; margin: auto; border-radius: 50%; background: #fff; opacity: .6; box-shadow: 0 0 0 1px rgb(0 0 0 / .35); } .spots button[aria-pressed=true]::before { width: 11px; height: 11px; background: var(--pen); opacity: 1; box-shadow: 0 0 0 2px #fff; }

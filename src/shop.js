@@ -4,8 +4,8 @@ import { cleanBind } from "./binds.js";
 import { knownHotkey, opensChat } from "./hotkeys.js";
 import { T } from "../ui/lang.js";
 
-/** What goes to the site: the texts and the keys, never the person's own profile. */
-export const packed = (binds, folders) => binds.filter((b) => folders.includes(b.folder)).map(({ folder, title, text, hotkey, enter }) => ({ folder, title, text, hotkey, enter: enter !== false }));
+/** What goes to the site: the texts and the keys, never the person's own profile. Pictures stay at home. */
+export const packed = (binds, folders) => binds.filter((b) => !b.image && folders.includes(b.folder)).map(({ folder, title, text, hotkey, enter }) => ({ folder, title, text, hotkey, enter: enter !== false }));
 
 /** Puts a set into the binder as one folder. An earlier copy of the same set gives way. A key that is busy stays with its owner. */
 export function install(binds, set, { taken, chatKey }) {

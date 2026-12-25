@@ -1,6 +1,7 @@
 // What a bind is and what it turns into when it is sent. Nothing here touches the keyboard.
 
 import { opensChat } from "./hotkeys.js";
+import { isPicture } from "./pictures.js";
 import { T } from "../ui/lang.js";
 
 export const VARIABLES = ["ім'я", "жетон", "час", "дата"];
@@ -56,7 +57,12 @@ export function cleanBind(input, taken = {}, chatKey = "") {
     id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder),
     text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
   };
-  if (!steps(bind.text).some((s) => s.say)) return { error: T("Напишіть хоча б один рядок, який піде в чат.") };
+  if (input.image !== undefined) {
+    if (!isPicture(input.image)) return { error: T("Оберіть зображення.") };
+    const place = Number(input.place ?? 4), scale = Number(input.scale ?? 0.5);
+    Object.assign(bind, { text: "", image: input.image, place: Number.isInteger(place) && place >= 0 && place < 9 ? place : 4, scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.1, scale)) : 0.5 });
+    bind.title ||= T("Зображення");
+  } else if (!steps(bind.text).some((s) => s.say)) return { error: T("Напишіть хоча б один рядок, який піде в чат.") };
   if (!bind.title) bind.title = steps(bind.text).find((s) => s.say).say.slice(0, 40);
   if (bind.hotkey && taken[bind.hotkey]) return { error: T`Ця клавіша вже зайнята: ${taken[bind.hotkey]}.` };
   if (opensChat(bind.hotkey, chatKey)) return { error: T`Клавіша ${chatKey} відкриває чат гри. Оберіть іншу.` };

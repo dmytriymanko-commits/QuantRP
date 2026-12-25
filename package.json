@@ -1,7 +1,7 @@
 {
   "name": "dodatok",
   "productName": "Dodatok",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "description": "Біндер-планшет для Quant RP by Lil Beagle",
   "author": "Lil Beagle",
   "private": true,
@@ -11,7 +11,7 @@
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "dist": "electron-builder --win --publish never",
-    "test:windows": "node test/typing.win.js"
+    "test:windows": "node test/typing.win.js && electron test/picture.win.js"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

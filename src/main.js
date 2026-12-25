@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, screen, shell } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, protocol, safeStorage, screen, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import { format } from "node:util";
@@ -14,6 +14,8 @@ import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
 import { actOf, createJournal, movesOf } from "./journal.js";
 import * as Laws from "./laws.js";
 import { NEWS, hasFresh, visibleNews } from "./news.js";
+import { PICTURE_LIMIT, createPictures, isPicture, kindOf, pageOf, spot, typeOf } from "./pictures.js";
+import { toPng } from "./convert.js";
 import { createSender } from "./sender.js";
 import { install, packed } from "./shop.js";
 import { codeOf, createSite, newSecret } from "./site.js";
@@ -24,8 +26,9 @@ import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 };
 const jsonOnly = () => [{ name: T("Профіль біндів"), extensions: ["json"] }];
-const BOOK_AGAIN = 30 * 60_000, SITE_EVERY = 60_000;
+const BOOK_AGAIN = 30 * 60_000, SITE_EVERY = 60_000, GLANCE = 5000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
+protocol.registerSchemesAsPrivileged([{ scheme: "picture", privileges: { standard: true, secure: true } }]);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
@@ -39,6 +42,14 @@ async function start() {
   for (const p of Object.values(store.data.people ?? {})) if (!p.ownFolders) { p.binds = ownFolders(p.binds ?? []); p.ownFolders = true; store.save(); }
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   setLang(settings.lang);
+  const pictures = createPictures(join(app.getPath("userData"), "pictures"));
+  pictures.tidy(JSON.stringify(store.data));
+  protocol.handle("picture", ({ url }) => {
+    const { host, pathname, searchParams } = new URL(url), id = pathname.slice(1), data = isPicture(id) && pictures.read(id);
+    if (!data) return new Response(null, { status: 404 });
+    if (host === "show") return new Response(pageOf(id, Number(searchParams.get("place"))), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; img-src picture:; style-src 'unsafe-inline'" } });
+    return new Response(data, { headers: { "content-type": typeOf(id) } });
+  });
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
   let user = store.data.session?.user ?? null, signing = null, win, lawsWin, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
@@ -82,7 +93,7 @@ async function start() {
     if (!user) return base;
     const me = mine();
     return {
-      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), failedKeys,
+      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
       news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       ...Object.fromEntries(Object.entries(books).map(([name, { state, library }]) => [name, { ...state, checkedAt: library.data.checkedAt, list: Laws.list(library.data) }])),
@@ -141,13 +152,37 @@ async function start() {
   function hideLaws() { if (!lawsWin || lawsWin.isDestroyed()) return; const back = lawsWin.isFocused(); lawsWin.hide(); act("lawsClose"); if (back) keyboard.focusGame(); }
   const toggleLaws = () => lawsWin && !lawsWin.isDestroyed() && lawsWin.isVisible() ? hideLaws() : openLaws();
 
+  // ---- A picture above the game. The mouse and the keys go through it.
+  let picture = null;
+  function hidePicture(id) {
+    if (!picture || (id && picture.id !== id)) return;
+    clearTimeout(picture.timer); const w = picture.win; picture = null;
+    if (!w.isDestroyed()) w.destroy();
+    push();
+  }
+  /** `glance` is for a look without the game: there is no key to close it then, so it goes by itself. */
+  function showPicture(bind, glance) {
+    hidePicture();
+    if (!pictures.has(bind.image)) return note(T`Файл зображення «${bind.title}» зник. Оберіть його ще раз.`, "error");
+    const w = new BrowserWindow({
+      ...spot(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds, bind.place, bind.scale), title: "Dodatok", frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, show: false, hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true, javascript: false },
+    });
+    const mine = picture = { id: bind.id, win: w, glance };
+    w.setIgnoreMouseEvents(true); w.setAlwaysOnTop(true, "screen-saver");
+    w.once("ready-to-show", () => { if (picture === mine) { w.showInactive(); w.moveTop(); } });
+    w.loadURL(`picture://show/${bind.image}?place=${bind.place}`).catch((e) => { if (picture === mine) console.error("picture:", e.message); });
+    if (glance) mine.timer = setTimeout(() => hidePicture(bind.id), GLANCE);
+    act("picture", `«${bind.title}»`); push();
+  }
+
   function show() { if (!win.isVisible()) act("show"); win.show(); stayOnTop(); win.moveTop(); win.focus(); }
   function stayOnTop() { win.setAlwaysOnTop(settings.onTop, settings.onTop ? "screen-saver" : "normal"); }
   function pin() { settings.onTop = !settings.onTop; stayOnTop(); store.save(); trayMenu(); push(); act("pin", settings.onTop ? "поверх вікон" : "як звичайне вікно"); }
   function hide() { const back = win.isFocused(); win.hide(); act("hide"); if (back) keyboard.focusGame(); }
   /** When other windows may cover the tablet, the key first brings it to the front. */
   const toggle = () => win.isVisible() && (settings.onTop || win.isFocused()) ? hide() : show();
-  function power(on = !settings.on) { settings.on = on; if (!on) sender.stop(); store.save(); hotkeys(); trayMenu(); push(); act("power", on ? "увімкнув" : "вимкнув"); }
+  function power(on = !settings.on) { settings.on = on; if (!on) { sender.stop(); hidePicture(); } store.save(); hotkeys(); trayMenu(); push(); act("power", on ? "увімкнув" : "вимкнув"); }
 
   function trayMenu() {
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -198,6 +233,7 @@ async function start() {
     const now = keyboard.inGame();
     if (now) lastUse = Date.now();
     if (now === inGame) return;
+    if (picture && !picture.glance) now ? picture.win.showInactive() : picture.win.hide();
     inGame = now; watcher.reset(); hotkeys(); push();
   }
 
@@ -212,6 +248,7 @@ async function start() {
   async function fire(id) {
     const bind = user && settings.on && mine().binds.find((b) => b.id === id);
     if (!bind) return;
+    if (bind.image) return picture?.id === id ? hidePicture() : showPicture(bind);
     const empty = missing(bind.text, mine().profile);
     if (empty.length) sys("bind", `«${bind.title}»: порожній профіль`);
     if (empty.length) return note(T`Заповніть у профілі: ${empty.map((name) => T(name)).join(", ")}.`, "error", "profile");
@@ -273,7 +310,7 @@ async function start() {
   const seal = (secret) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(secret).toString("base64") : "";
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
-  function leave() { sender.stop(); user = null; lawsWin?.destroy(); lawsWin = null; store.data.session = null; store.save(); hotkeys(); push(); }
+  function leave() { sender.stop(); hidePicture(); user = null; lawsWin?.destroy(); lawsWin = null; store.data.session = null; store.save(); hotkeys(); push(); }
   function shut(reason) { leave(); note(T`Адміністратор закрив вам доступ до Dodatok.${reason ? T` Причина: ${reason}` : ""}`, "error"); }
   async function confirmSession() {
     if (!user) return;
@@ -320,6 +357,8 @@ async function start() {
     async fire(id) {
       if (sender.running() === id) return sender.stop();
       if (!settings.on) return { error: T("Біндер вимкнено. Увімкніть його кнопкою вгорі.") };
+      const bind = mine().binds.find((b) => b.id === id);
+      if (bind?.image) return picture?.id === id ? hidePicture() : showPicture(bind, !await keyboard.focusGame());
       if (!await keyboard.focusGame()) return { error: T("Гру не знайдено. Відкрийте Quant RP, а потім поверніться до планшета.") };
       await fire(id);
     },
@@ -327,11 +366,22 @@ async function start() {
     saveBind(input) {
       const me = mine(), { bind, error } = cleanBind(input, takenKeys(input.id), settings.chatKey);
       if (error) return { error };
+      if (bind.image && !pictures.has(bind.image)) return { error: T("Оберіть зображення.") };
+      hidePicture(bind.id);
       const at = me.binds.findIndex((b) => b.id === bind.id);
       if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else me.binds[at] = { ...bind, from: me.binds[at].from };
       store.save(); hotkeys(true); push();
     },
-    deleteBind(id) { if (sender.running() === id) sender.stop(); const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
+    /** Takes a picture of any format: as it is, or as Windows draws it. */
+    async pictureKeep(bytes, name) {
+      if (!(bytes instanceof Uint8Array)) return;
+      if (bytes.byteLength > PICTURE_LIMIT) return { error: T("Зображення завелике. Оберіть файл до 25 МБ.") };
+      try {
+        const png = kindOf(bytes) ? null : await toPng(bytes, String(name)), id = pictures.put(png ?? bytes);
+        return id ? { id } : { error: T("Не вдалося відкрити це зображення. Збережіть його як PNG або JPG і спробуйте ще раз.") };
+      } catch (e) { console.error("picture:", e.message); return { error: T("Не вдалося зберегти зображення на диск.") }; }
+    },
+    deleteBind(id) { hidePicture(id); if (sender.running() === id) sender.stop(); const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
     choosing(on) { choosing = Boolean(on); hotkeys(true); },
     hotkey(codes, except, everywhere) {
       const got = hotkeyFrom(codes, everywhere);
@@ -340,7 +390,8 @@ async function start() {
       return by ? { error: T`Ця клавіша вже зайнята: ${by}.` } : got;
     },
     async bindsSave(folder) {
-      const text = toFile(mine().binds, folder);
+      const text = toFile(mine().binds, folder, pictures);
+      if (text.length > FILE_LIMIT) return { error: T("Зображень забагато для одного файлу. Збережіть категорії окремо.") };
       const { canceled, filePath } = await dialog.showSaveDialog(win, { title: T("Зберегти профіль біндів"), defaultPath: join(app.getPath("documents"), fileName(folder)), filters: jsonOnly() });
       if (canceled || !filePath) return { canceled: true };
       try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося зберегти файл. Оберіть інше місце.") }; }
@@ -354,7 +405,7 @@ async function start() {
         if ((await stat(filePaths[0])).size > FILE_LIMIT) return { error: T("Файл завеликий для профілю біндів.") };
         text = await readFile(filePaths[0], "utf8");
       } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося прочитати файл.") }; }
-      const me = mine(), { binds, ...done } = fromFile(text, me.binds, { taken: takenKeys(), chatKey: settings.chatKey });
+      const me = mine(), { binds, ...done } = fromFile(text, me.binds, { pictures, taken: takenKeys(), chatKey: settings.chatKey });
       if (done.error) return done;
       me.binds = binds; store.save(); hotkeys(true); push();
       return done;
