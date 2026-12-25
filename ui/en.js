@@ -1,6 +1,11 @@
 // The English of the program. The key is the Ukrainian text as it stands in the code; {} is a place for a value.
 // A test fails when a text has no English here.
 export const EN = {
+  "Видалити: {}": "Delete: {}",
+  "Видалити?": "Delete?",
+  "Бінд «{}» видалено.": "The bind “{}” was deleted.",
+  "Видалити бінд одним рухом": "Delete a bind in one move",
+  "Тепер кожен бінд можна видалити просто з його картки: натисніть кошик і підтвердьте. Це стосується лише ваших біндів, зокрема готових фраз і встановлених із магазину. В інших людей і в магазині нічого не зміниться.": "Every bind can now be deleted right from its card: press the bin and confirm. This is only about your own binds, including the ready phrases and those installed from the shop. Nothing changes for other people or in the shop.",
   "Оновив для всіх з форуму": "Refreshed from the forum for everyone",
   "Планшет звіряє правила з форумом раз на тиждень. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився».": "The tablet checks the rules against the forum once a week. Changes stay coloured until you press “I have read it”.",
   "Оновлення з форуму": "Forum updates",

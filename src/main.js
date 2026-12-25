@@ -331,7 +331,7 @@ async function start() {
       if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else me.binds[at] = { ...bind, from: me.binds[at].from };
       store.save(); hotkeys(true); push();
     },
-    deleteBind(id) { const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
+    deleteBind(id) { if (sender.running() === id) sender.stop(); const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
     choosing(on) { choosing = Boolean(on); hotkeys(true); },
     hotkey(codes, except, everywhere) {
       const got = hotkeyFrom(codes, everywhere);

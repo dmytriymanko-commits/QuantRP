@@ -30,6 +30,7 @@ const ICONS = {
   play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", pin: "M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
   idea: "M9.5 18h5M10.5 21h3M9.5 18c0-2.500-3.500-3.700-3.500-8a6 6 0 0 1 12 0c0 4.300-3.500 5.500-3.500 8",
   cross: "M7 7l10 10M17 7L7 17",
+  trash: "M5 7.5h14M9.5 7.5V5h5v2.5M7 7.5l.8 11.5h8.4L17 7.5M10.5 11v4.5M13.5 11v4.5",
   cart: "M3.5 5H6l2 10h9.5l2-7.5H6.6M9.5 19.5h.01M16 19.5h.01",
 };
 function icon(name) {
@@ -237,12 +238,21 @@ function binderPage() {
   if (at.folder && !folders.includes(at.folder)) at.folder = "";
   const shown = state.binds.filter((b) => !at.folder || b.folder === at.folder);
   const tab = (name, label) => h("button", { "aria-pressed": String(at.folder === name), onclick: () => { at.folder = name; render(true); } }, label);
+  // The first press asks, the second deletes. Only this person's own copy goes.
+  const drop = (b) => {
+    const name = T`Видалити: ${b.title}`, calm = () => { delete go.dataset.sure; go.setAttribute("aria-label", name); go.replaceChildren(icon("trash")); };
+    const go = h("button.tool.drop", { title: T("Видалити"), "aria-label": name, onclick: async () => {
+      if (!go.dataset.sure) { go.dataset.sure = "1"; go.setAttribute("aria-label", T("Точно видалити?")); go.replaceChildren(T("Видалити?")); setTimeout(calm, 4000); return; }
+      if (await ask("deleteBind", b.id)) say(T`Бінд «${b.title}» видалено.`);
+    } }, icon("trash"));
+    return go;
+  };
   const row = (b) => {
     const live = state.running === b.id, bad = state.failedKeys.includes(b.hotkey);
     const li = h("li.bind", h("h2", b.title), h("p", b.text.split("\n").map((l) => l.trim()).filter(Boolean).join("  ")),
       h("div.foot", h("div.keys", bad ? { title: T("Цю клавішу зайняла інша програма. Оберіть іншу.") } : {}, b.hotkey ? keysOf(b.hotkey).map((k) => h(`kbd.key${bad ? ".bad" : ""}`, k)) : h("span.key.none", T("Без клавіші"))),
         h("div.acts", h("button.tool", { onclick: () => ask("fire", b.id), title: live ? T("Зупинити") : T("Надіслати в гру"), "aria-label": `${live ? T("Зупинити") : T("Надіслати в гру")}: ${b.title}` }, icon(live ? "stop" : "play")),
-          h("button.tool", { onclick: () => { at.edit = { ...b }; render(true); }, title: T("Змінити"), "aria-label": T`Змінити: ${b.title}` }, icon("edit")))));
+          h("button.tool", { onclick: () => { at.edit = { ...b }; render(true); }, title: T("Змінити"), "aria-label": T`Змінити: ${b.title}` }, icon("edit")), drop(b))));
     li.classList.toggle("live", live);
     return li;
   };
