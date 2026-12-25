@@ -21,7 +21,7 @@ import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 };
 const jsonOnly = () => [{ name: T("Профіль біндів"), extensions: ["json"] }];
-const LAWS_AGAIN = 30 * 60_000, SITE_EVERY = 60_000;
+const BOOK_AGAIN = 30 * 60_000, SITE_EVERY = 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
@@ -34,13 +34,17 @@ async function start() {
     delete p.profile.rank; store.save();
   }
   for (const p of Object.values(store.data.people ?? {})) if (!p.ownFolders) { p.binds = ownFolders(p.binds ?? []); p.ownFolders = true; store.save(); }
-  const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   setLang(settings.lang);
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
   let user = store.data.session?.user ?? null, signing = null, win, lawsWin, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
-  const lawState = { busy: false, problem: "", done: 0, total: 0 };
+  // Two books come from the forum: the laws and the rules of the server.
+  const place = process.env.BINDER_FORUM ? { listUrl: process.env.BINDER_FORUM, gap: 50, patience: 4000 } : {};
+  const books = Object.fromEntries(["laws", "rules"].map((name) => [name, {
+    library: openStore(join(app.getPath("userData"), `${name}.json`), Laws.emptyLaws), forum: createForum({ ...place, rules: name === "rules" }), lastTry: 0,
+    state: { busy: false, problem: "", done: 0, total: 0 },
+  }]));
 
   const keyboard = process.platform === "win32"
     ? (await import("./keys.js")).createKeyboard({ games: () => settings.games, clipboard })
@@ -63,7 +67,7 @@ async function start() {
       ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
       news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
-      laws: { ...lawState, checkedAt: library.data.checkedAt, list: Laws.list(library.data) },
+      ...Object.fromEntries(Object.entries(books).map(([name, { state, library }]) => [name, { ...state, checkedAt: library.data.checkedAt, list: Laws.list(library.data) }])),
     };
   }
   let pushing;
@@ -182,35 +186,40 @@ async function start() {
     await sender.send(bind, mine().profile, settings);
   }
 
-  // ---- Laws
-  const forum = createForum(process.env.BINDER_FORUM ? { listUrl: process.env.BINDER_FORUM, gap: 50, patience: 4000 } : {});
-  let lastTry = 0;
+  // ---- Laws and rules
+  let reading = Promise.resolve();
   /** Once a day; when the forum did not open, again in half an hour. */
-  const lawsOnTime = () => { if (Laws.isDue(library.data.checkedAt) && Date.now() - lastTry > LAWS_AGAIN) checkLaws(); };
-  async function checkLaws(withPerson = false) {
-    if (lawState.busy || !user) return;
-    lastTry = Date.now();
-    Object.assign(lawState, { busy: true, problem: "", done: 0, total: 0 }); push();
+  const booksOnTime = () => { for (const [name, b] of Object.entries(books)) if (Laws.isDue(b.library.data.checkedAt) && Date.now() - b.lastTry > BOOK_AGAIN) checkBook(name); };
+  /** The books are read one after another, so the forum gets one page at a time. */
+  function checkBook(name, withPerson = false) {
+    const book = Object.hasOwn(books, name) && books[name];
+    if (!book || book.state.busy || !user) return;
+    book.lastTry = Date.now();
+    Object.assign(book.state, { busy: true, problem: "", done: 0, total: 0 }); push();
+    reading = reading.then(() => readBook(name, book, withPerson)).catch((e) => console.error("book:", e));
+  }
+  async function readBook(name, { library, forum, state }, withPerson) {
     const news = [];
     let ids = [], missed = 0;
     try {
       for await (const step of forum.read({ withPerson })) {
-        if (step.list) { ids = step.list; lawState.total = ids.length; push(); continue; }
-        lawState.done++;
+        if (step.list) { ids = step.list; state.total = ids.length; push(); continue; }
+        state.done++;
         try { const what = Laws.put(library.data, step.topic); if (what) news.push([what, step.topic]); }
         catch (e) { missed++; console.error("law:", step.topic.title, e.message); }
         push();
       }
       for (const title of Laws.finish(library.data, ids)) news.push(["gone", { title }]);
-      if (missed) lawState.problem = "part";
-    } catch (e) { console.error("laws:", e.message); lawState.problem = e instanceof NeedsPerson ? "person" : "offline"; }
-    library.save(); lawState.busy = false; push();
-    if (news.length) announce(news);
+      if (missed) state.problem = "part";
+    } catch (e) { console.error(`${name}:`, e.message); state.problem = e instanceof NeedsPerson ? "person" : "offline"; }
+    library.save(); state.busy = false; push();
+    if (news.length) announce(name, news);
   }
-  function announce(news) {
-    const title = news.length === 1 ? { new: T("Новий закон"), changed: T("Змінився закон"), gone: T("Закон прибрали з форуму") }[news[0][0]] : T`Змінилися закони: ${news.length}`;
+  function announce(name, news) {
+    const one = name === "rules" ? { new: T("Нові правила"), changed: T("Змінилися правила"), gone: T("Правила прибрали з форуму") } : { new: T("Новий закон"), changed: T("Змінився закон"), gone: T("Закон прибрали з форуму") };
+    const title = news.length === 1 ? one[news[0][0]] : name === "rules" ? T`Зміни в правилах сервера: ${news.length}` : T`Змінилися закони: ${news.length}`;
     const text = news.slice(0, 3).map(([, t]) => t.title).join(", ") + (news.length > 3 ? T(" та інші") : "");
-    const go = news.length === 1 && news[0][1].id ? `law:${news[0][1].id}` : "laws";
+    const go = news.length === 1 && news[0][1].id ? `${name}:${news[0][1].id}` : name;
     note(`${title}. ${text}`, "law", go);
     if (!settings.notifyLaws || !Notification.isSupported()) return;
     const n = new Notification({ title, body: text, icon: join(ROOT, "build/icon.png") });
@@ -256,7 +265,7 @@ async function start() {
         const who = await site.wait(secret, { signal: mineNow.signal });
         if (!who) return;
         if (who.blocked !== undefined) return shut(who.blocked);
-        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); lawsOnTime();
+        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); booksOnTime();
       } catch (e) { return { error: e.message }; }
       finally { if (signing === mineNow) signing = null; push(); }
     },
@@ -405,12 +414,11 @@ async function start() {
       });
     },
     readNews() { mine().newsRead = NEWS[0].version; store.save(); push(); },
-    checkLaws: () => { checkLaws(); },
-    checkLawsWithPerson: () => { checkLaws(true); },
-    law: (id) => Laws.read(library.data, id),
-    searchLaws: (q) => Laws.search(library.data, String(q).slice(0, 200)),
-    acknowledge(id) { Laws.acknowledge(library.data, id); library.save(); push(); },
-    openLaw(id) { const url = library.data.topics[id]?.url; if (url?.startsWith("https://")) shell.openExternal(url); },
+    checkBook: (name, withPerson) => checkBook(name, withPerson === true),
+    law: (name, id) => Laws.read(books[name].library.data, id),
+    searchLaws: (name, q) => Laws.search(books[name].library.data, String(q).slice(0, 200)),
+    acknowledge(name, id) { const { library } = books[name]; Laws.acknowledge(library.data, id); library.save(); push(); },
+    openLaw(name, id) { const url = books[name].library.data.topics[id]?.url; if (url?.startsWith("https://")) shell.openExternal(url); },
     update: () => updates.install(),
     checkUpdate: () => updates.check(),
     /** Where the person is: the section, the category, the open law, a half-written bind. The next start begins there. */
@@ -437,5 +445,5 @@ async function start() {
   hotkeys(true);
   setInterval(watchGame, 250); setInterval(watchKeys, 15);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
-  setTimeout(() => { lawsOnTime(); setInterval(lawsOnTime, 20_000); }, 5000);
+  setTimeout(() => { booksOnTime(); setInterval(booksOnTime, 20_000); }, 5000);
 }

@@ -180,6 +180,8 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .ingame { display: grid; gap: 4px; padding: 10px 4px 2px 12px; font-size: .82rem; color: var(--soft); } .ingame .rowed { gap: 8px; } .ingame .capture { min-width: 0; flex: 1; min-height: 34px; font-size: .82rem; color: var(--ink); }
 .exit.sure { width: auto; padding: 0 .8rem; border-radius: calc(99px * var(--pill)); background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-size: .84rem; font-weight: 600; }
 
+.bar .book { height: 34px; padding: 0 1rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-weight: 500; cursor: pointer; -webkit-app-region: no-drag; } .bar .book[aria-pressed=true] { background: var(--lift); color: var(--ink); }
+
 /* ---- A section of the menu that the mouse holds */
 .nav button { touch-action: none; user-select: none; } .nav[data-sorting] button { transition: transform .16s; } .nav[data-sorting] .held { z-index: 1; transition: none; cursor: grabbing; background: var(--solid); color: var(--ink); box-shadow: 0 6px 16px rgb(0 0 0 / .35); }
 .news li > .rowed { justify-content: space-between; flex-wrap: nowrap; } .cross { display: inline-flex; align-items: center; gap: .35rem; flex: none; min-width: 26px; height: 26px; padding: 0 5px; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; white-space: nowrap; cursor: pointer; } .cross svg.i { width: 1rem; height: 1rem; } .cross[data-sure] { padding-right: .7rem; color: var(--bad); }

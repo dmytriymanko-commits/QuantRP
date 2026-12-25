@@ -20,6 +20,28 @@ export function readList() {
   return { topics: [...topics.values()], next: document.querySelector("link[rel=next], a[rel=next]")?.href ?? null };
 }
 
+/** On the front page: the sections about rules, by their own name or the name of the category they stand in. Where people only ask or complain is not a rule. */
+export function readRuleForums() {
+  const RULES = /правил/i, TALK = /питан|скарг|пропоз|обговор|звернен|заяв/i, found = new Map();
+  const name = (e) => e.textContent.replace(/\s+/g, " ").trim();
+  const add = (a) => {
+    const id = /\/forum\/(\d+)-/.exec(decodeURIComponent(a.href))?.[1];
+    if (id && name(a) && !TALK.test(name(a)) && !/[?&](do|page)=/.test(decodeURIComponent(a.href)) && !found.has(id)) found.set(id, a.href);
+  };
+  const links = (root) => [...root.querySelectorAll("a[href*='/forum/']")];
+  for (const title of document.querySelectorAll("h1, h2, h3")) {
+    const box = RULES.test(name(title)) && title.closest("li, section, article, .ipsBox");
+    if (box) links(box).filter((a) => !title.contains(a)).forEach(add);
+  }
+  for (const a of links(document)) if (RULES.test(name(a)) && !a.closest("h1, h2")) add(a);
+  return [...found.values()];
+}
+/** On a page of a topic: the section it stands in, when that is about rules. */
+export function readHome() {
+  const a = [...document.querySelectorAll("[data-role=breadcrumbList] a[href*='/forum/'], .ipsBreadcrumb a[href*='/forum/'], [aria-label*=readcrumb] a[href*='/forum/']")].filter((x) => x.textContent.trim()).at(-1);
+  return a && /правил/i.test(a.textContent) ? a.href : null;
+}
+
 /** The first answers in a row by the same author: long laws take more than one. */
 export function readTopic(known) {
   const BLOCK = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|SECTION|ARTICLE|UL|OL|TABLE|TBODY|PRE|HR|DETAILS|SUMMARY)$/;

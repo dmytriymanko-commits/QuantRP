@@ -24,6 +24,7 @@ function h(tag, props, ...children) {
 }
 const ICONS = {
   binder: "M4 7h16v10H4zM8.5 13.5h7", laws: "M12 5v14M8.5 19h7M5 8h14M5 8l-2.5 5.5h5zM19 8l-2.5 5.5h5z", profile: "M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 19.5c.6-3.2 3.4-5 7-5s6.4 1.8 7 5",
+  rules: "M7 4h10v16H7zM10 8.500h4M10 12h4M10 15.500h2.500",
   gear: "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
   power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
   play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", pin: "M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
@@ -46,11 +47,26 @@ const when = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", 
 const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
 
 const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: "binder" };
+// The books from the forum are shown the same way. What is open and looked for in the other one waits on the shelf.
+const BOOKS = {
+  laws: { count: T("Законів зі змінами"), search: T("Пошук у законодавчій базі"), choose: T("Оберіть закон зліва"), loading: T("Завантажую законодавчу базу"), none: T("Законів ще немає"), fresh: T("Це новий закон."), gone: T("Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку.") },
+  rules: { count: T("Правил зі змінами"), search: T("Пошук у правилах сервера"), choose: T("Оберіть правила зліва"), loading: T("Завантажую правила сервера"), none: T("Правил ще немає"), fresh: T("Це нові правила."), gone: T("Ці правила прибрали з форуму. Після ознайомлення вони зникнуть зі списку.") },
+};
+const EMPTY = { law: null, query: "", hit: -1, lawText: null, found: { found: [], counts: {}, total: 0 } }, shelf = {};
+let book = "laws", { lawText, found } = EMPTY;
+function turn(to) {
+  if (to === book) return;
+  if (book) shelf[book] = { law: at.law, query: at.query, hit: at.hit, lawText, found };
+  const { law, query, hit, ...rest } = shelf[to] ?? EMPTY;
+  Object.assign(at, { law, query, hit }); ({ lawText, found } = rest); book = to;
+}
 // Where the person is, saved as they go: closing the program at any moment loses nothing.
 let kept, keeping;
 function keep(now) {
   if (!state.user) return;
-  const view = ALONE ? { law: at.law, query: at.query } : { page: at.page === "news" ? "binder" : at.page, folder: at.folder, tab: at.tab, law: at.law, query: at.query, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
+  const books = { ...shelf, [book]: { law: at.law, query: at.query } };
+  for (const b in books) books[b] = { law: books[b].law, query: books[b].query };
+  const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? "binder" : at.page, folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
   if (text === kept) return;
   clearTimeout(keeping);
   const save = () => { kept = text; return call("view", ALONE ? "laws" : "main", view); };
@@ -58,18 +74,21 @@ function keep(now) {
 }
 async function restore() {
   const v = state.view?.[ALONE ? "laws" : "main"];
-  if (ALONE) at.page = "laws";
+  if (ALONE) at.page = Object.hasOwn(BOOKS, v?.page) ? v.page : "laws";
   if (!v) return;
-  for (const k of ALONE ? ["query"] : ["folder", "tab", "query", "edit", "idea", "before"]) if (v[k] !== undefined) at[k] = v[k];
+  for (const k of ALONE ? [] : ["folder", "tab", "edit", "idea", "before"]) if (v[k] !== undefined) at[k] = v[k];
   if (!ALONE && Object.hasOwn(PAGES, v.page)) at.page = v.page;
-  if (at.query) found = await call("searchLaws", at.query);
-  if (v.law && state.laws.list.some((l) => l.id === v.law)) { at.law = v.law; lawText = await call("law", v.law); }
+  for (const name of Object.keys(BOOKS)) {
+    const { law, query = "" } = v.books?.[name] ?? {}, there = law && state[name].list.some((l) => l.id === law);
+    shelf[name] = { ...EMPTY, query, found: query ? await call("searchLaws", name, query) : EMPTY.found, ...(there ? { law, lawText: await call("law", name, law) } : {}) };
+  }
+  const now = Object.hasOwn(BOOKS, at.page) ? at.page : "laws"; book = ""; turn(now);
 }
 /** Runs a request and shows what went wrong. True when it went well. */
 async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
 
 function say(text, kind = "info", go) {
-  if (kind === "law" && at.page === "laws" && document.hasFocus() && !go?.startsWith("law:")) return;
+  if (kind === "law" && at.page === go && document.hasFocus()) return;
   const note = h(go ? "button.note" : "div.note", go ? { onclick: () => { note.remove(); follow(go); } } : {}, text);
   note.classList.add(kind);
   if (kind !== "law") document.querySelectorAll(".note.info, .note.error").forEach((n) => n.remove());
@@ -77,11 +96,12 @@ function say(text, kind = "info", go) {
   $("notes").append(note);
   setTimeout(() => note.remove(), kind === "law" ? 15_000 : 6000);
 }
-function follow(go) { if (go.startsWith("law:")) { at.page = "laws"; openLaw(go.slice(4)); } else open(go); }
+function follow(go) { const [page, id] = go.split(":"); if (id) { turn(page); at.page = page; openLaw(id); } else open(go); }
 function open(page) {
   if (page === "idea" && at.page !== "idea") at.before = at.page;
   if (page === "profile" && state.user.admin && at.desk !== "me") openDesk();
-  if (page === "laws") document.querySelectorAll(".note.law").forEach((n) => n.remove());
+  if (Object.hasOwn(BOOKS, page)) { turn(page); freshen().then((now) => now && render(true)); }
+  if (page === book) document.querySelectorAll(".note.law").forEach((n) => n.remove());
   Object.assign(at, { page, edit: null, shop: null }); if (page === "news") call("readNews"); render(true);
 }
 
@@ -127,15 +147,15 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", T("Біндер"), "binder"], ["laws", T("Законодавча база"), "laws"]];
+const NAV = [["binder", T("Біндер"), "binder"], ["laws", T("Законодавча база"), "laws"], ["rules", T("Правила сервера"), "rules"]];
 let sideKey, side;
 function sidebar() {
-  const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsFresh, nav = inOrder(NAV, state.settings.order);
+  const changed = Object.fromEntries(Object.keys(BOOKS).map((b) => [b, state[b].list.filter((l) => l.kind).length])), fresh = state.newsFresh, nav = inOrder(NAV, state.settings.order);
   // Rebuilt only when it says something new, so the handwriting and the neon run on undisturbed.
   const key = JSON.stringify([at.page, changed, fresh, state.user, nav]);
   if (key === sideKey || side?.querySelector("[data-sorting]")) return side;
   sideKey = key;
-  const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), page === "laws" && changed ? h("span.count", { title: T("Законів зі змінами") }, String(changed)) : null);
+  const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), changed[page] > 0 && h("span.count", { title: BOOKS[page].count }, String(changed[page])));
   const menu = h("nav.nav", { "aria-label": T("Розділи") }, nav.map(item));
   sortable(menu, (from, to) => {
     const order = moved(nav, from, to).map(([id]) => id), held = document.activeElement?.closest(".nav button")?.getAttribute("aria-label");
@@ -157,7 +177,7 @@ function bar() {
   const [dot, text] = !state.user ? ["", T("Вхід не виконано")] : state.running ? ["on", T("Надсилаю в чат")] : state.game.found ? ["on", T("Гру знайдено")] : ["wait", T("Чекаю на гру")];
   $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
   if (ALONE) {
-    $("status").replaceChildren(); $("idea").hidden = true;
+    $("status").replaceChildren(...state.user ? NAV.filter(([b]) => Object.hasOwn(BOOKS, b)).map(([b, name]) => h("button.book", { "aria-pressed": String(at.page === b), onclick: () => open(b) }, name)) : []); $("idea").hidden = true;
     $("tools").replaceChildren(h("button.tool", { onclick: () => call("hideLaws"), title: T`Закрити (${["Esc", state.settings.lawsKey && keysOf(state.settings.lawsKey).join(" + ")].filter(Boolean).join(T(" або "))})`, "aria-label": T("Закрити вікно законів") }, icon("cross")));
     return;
   }
@@ -367,14 +387,24 @@ function editPage() {
 }
 
 // ---- Laws
-const MARK = { new: T("Новий закон"), changed: T("Є зміни"), gone: T("Прибрано з форуму") };
-let lawText = null;
-async function openLaw(id, hit = -1) { at.law = id; at.hit = hit; lawText = await call("law", id); render(true); }
-let found = { found: [], counts: {}, total: 0 }, seek = () => {};
+const MARK = { new: T("Нове"), changed: T("Є зміни"), gone: T("Прибрано з форуму") };
+async function openLaw(id, hit = -1) {
+  const from = book; at.law = id; at.hit = hit;
+  const text = await call("law", from, id);
+  if (from === book && at.law === id) { lawText = text; render(true); }
+}
+/** The open text may have changed on the forum. */
+async function freshen() {
+  if (!lawText || state[book].list.find((l) => l.id === lawText.id)?.changedAt === lawText.changedAt) return false;
+  const from = book, text = await call("law", from, lawText.id);
+  if (from === book) lawText = text;
+  return from === book;
+}
+let seek = () => {};
 const ALL = "laws-found", HERE = "laws-here";
 function lawsPage() {
-  const L = state.laws;
-  const input = h("input", { type: "search", value: at.query, placeholder: T("Слово, число чи символ"), "aria-label": T("Пошук у законодавчій базі"), title: T("Enter: наступний збіг, Shift+Enter: попередній") });
+  const L = state[book], from = book;
+  const input = h("input", { type: "search", value: at.query, placeholder: T("Слово, число чи символ"), "aria-label": BOOKS[book].search, title: T("Enter: наступний збіг, Shift+Enter: попередній") });
   const items = h("ul.scroll"), total = h("p.total", { role: "status" });
   const marked = (text) => h("span.found", snippet(text, wordsOf(at.query)).map(([hit, t]) => hit ? h("mark", t) : t));
   const fillList = () => {
@@ -389,8 +419,8 @@ function lawsPage() {
   };
   input.addEventListener("input", async () => {
     const q = at.query = input.value; at.hit = -1;
-    const r = await call("searchLaws", q);
-    if (q !== at.query) return;
+    const r = await call("searchLaws", from, q);
+    if (from !== book || q !== at.query) return;
     found = r; fillList(); seek(0); keep();
   });
   input.addEventListener("keydown", (e) => {
@@ -401,7 +431,7 @@ function lawsPage() {
   fillList();
   const sync = L.busy ? (L.total ? T`Перевіряю: ${L.done} з ${L.total}` : T("Перевіряю форум")) : L.checkedAt ? T`Звірено ${when.format(L.checkedAt)}` : T("Ще не звірено");
   const inGame = !ALONE && h("div.ingame", h("span", T("Відкривати в грі")), capture(state.settings.lawsKey, state.settings.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true }));
-  return h("section.laws", h("div.index", input, total, items, inGame, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: T("Звірити з форумом зараз"), "aria-label": T("Звірити з форумом зараз") }, icon("refresh")))), reader(L));
+  return h("section.laws", h("div.index", input, total, items, inGame, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkBook", book), disabled: L.busy, title: T("Звірити з форумом зараз"), "aria-label": T("Звірити з форумом зараз") }, icon("refresh")))), reader(L));
 }
 /** The ranges of the open text where the search hits, paragraph by paragraph. Removed words do not count. */
 function hitRanges(text, words) {
@@ -416,10 +446,10 @@ function hitRanges(text, words) {
 }
 function reader(L) {
   CSS.highlights.delete(ALL); CSS.highlights.delete(HERE); seek = () => {};
-  const trouble = L.problem === "person" ? h("div.alert", h("p", T("Форум просить підтвердити, що ви людина. Відкриється вікно форуму: пройдіть перевірку, далі планшет упорається сам.")), h("button.btn", { onclick: () => call("checkLawsWithPerson") }, T("Відкрити форум")))
-    : L.problem === "offline" ? h("div.alert", h("p", T("Не вдалося прочитати форум. Планшет спробує ще раз за пів години.")), h("button.btn", { onclick: () => call("checkLaws") }, T("Спробувати зараз")))
-      : L.problem === "part" ? h("div.alert", h("p", T("Кілька законів прочитати не вдалося, для них показано попередній текст."))) : null;
-  if (!lawText) return h("div.reader", h("div.blank", trouble, h("h1", L.list.length ? T("Оберіть закон зліва") : L.busy ? T("Завантажую законодавчу базу") : T("Законів ще немає")),
+  const trouble = L.problem === "person" ? h("div.alert", h("p", T("Форум просить підтвердити, що ви людина. Відкриється вікно форуму: пройдіть перевірку, далі планшет упорається сам.")), h("button.btn", { onclick: () => call("checkBook", book, true) }, T("Відкрити форум")))
+    : L.problem === "offline" ? h("div.alert", h("p", T("Не вдалося прочитати форум. Планшет спробує ще раз за пів години.")), h("button.btn", { onclick: () => call("checkBook", book) }, T("Спробувати зараз")))
+      : L.problem === "part" ? h("div.alert", h("p", T("Кілька тем прочитати не вдалося, для них показано попередній текст."))) : null;
+  if (!lawText) return h("div.reader", h("div.blank", trouble, h("h1", L.list.length ? BOOKS[book].choose : L.busy ? BOOKS[book].loading : BOOKS[book].none),
     h("p.hint", L.list.length ? T("Планшет звіряє тексти з форумом щодня о 00:01. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився».") : T("Перше завантаження з форуму триває кілька хвилин. Планшетом уже можна користуватися."))));
   const text = h("div.law.scroll", lawText.paragraphs.map((p) => h("p", p.map(([k, v]) => k === "=" ? v : h(k === "+" ? "ins" : "del", v)))));
   const where = h("span", { role: "status" }), finds = h("div.finds", where, h("button.tool", { onclick: () => seek(-1), title: T("Попередній збіг (Shift+Enter)"), "aria-label": T("Попередній збіг") }, icon("up")), h("button.tool", { onclick: () => seek(1), title: T("Наступний збіг (Enter)"), "aria-label": T("Наступний збіг") }, icon("down")));
@@ -447,10 +477,10 @@ function reader(L) {
   const next = () => { const all = [...text.children].filter((p) => p.querySelector("ins, del")); if (all.length) all[step = (step + 1) % all.length].scrollIntoView({ block: "center", behavior: "smooth" }); };
   const n = plural(lawText.changes, T("місце"), T("місця"), T("місць"));
   finds.hidden = !at.query.trim();
-  return h("div.reader", trouble, h("header", h("h1", lawText.title), finds, h("button.link", { onclick: () => call("openLaw", lawText.id) }, T("На форумі"))), text,
-    lawText.kind && h("div.ack", h("p", lawText.kind === "new" ? T("Це новий закон.") : lawText.kind === "gone" ? T("Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку.") : [T("Змінено "), n, ": ", h("ins", T("додане")), T(" і "), h("del", T("вилучене")), "."]),
+  return h("div.reader", trouble, h("header", h("h1", lawText.title), finds, h("button.link", { onclick: () => call("openLaw", book, lawText.id) }, T("На форумі"))), text,
+    lawText.kind && h("div.ack", h("p", lawText.kind === "new" ? BOOKS[book].fresh : lawText.kind === "gone" ? BOOKS[book].gone : [T("Змінено "), n, ": ", h("ins", T("додане")), T(" і "), h("del", T("вилучене")), "."]),
       lawText.kind === "changed" && h("button.btn.second", { onclick: next }, icon("down"), T("До зміни")),
-      h("button.btn", { onclick: async () => { const { id, kind } = lawText; await call("acknowledge", id); if (kind === "gone") { lawText = null; at.law = null; render(true); } else openLaw(id); } }, T("Ознайомився"))));
+      h("button.btn", { onclick: async () => { const { id, kind } = lawText; await call("acknowledge", book, id); if (kind === "gone") { lawText = null; at.law = null; render(true); } else openLaw(id); } }, T("Ознайомився"))));
 }
 
 // ---- The rest
@@ -583,10 +613,10 @@ function settingsPage() {
   const tab = (id, name) => h("button", { type: "button", "aria-pressed": String(at.tab === id), onclick: () => { at.tab = id; render(true); } }, name);
   return h("section.page", h("div.head", h("h1", T("Налаштування"))), h("div.tabs", tab("interface", T("Інтерфейс")), tab("game", T("Клавіші та гра"))), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : [
     row(T("Показати або приховати планшет"), null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), { clear: false, everywhere: true })), row(T("Увімкнути або вимкнути біндер"), T("Діє в грі та коли планшет відкрито."), capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k), { everywhere: true })),
-    row(T("Відкрити закони в грі"), T("Окреме вікно поверх гри, лише для читання законів."), capture(s.lawsKey, s.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true })),
+    row(T("Відкрити закони в грі"), T("Окреме вікно поверх гри, лише для читання законів і правил."), capture(s.lawsKey, s.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true })),
     row(T("Клавіша чату в грі"), null, chat), row(T("Як вводити текст"), T("Якщо в чаті бракує літер, спробуйте інший спосіб."), mode),
     row(T("Пауза після відкриття чату"), T("Збільште, якщо зникає початок фрази."), range("openDelay", 50, 1000, 50, seconds)), row(T("Пауза між повідомленнями"), T("Замала пауза схожа на флуд у чаті."), range("lineDelay", 300, 5000, 100, seconds)),
-    row(T("Сповіщати Windows про зміни в законах"), null, notify),
+    row(T("Сповіщати Windows про зміни в законах і правилах"), null, notify),
     row(T("Програми гри"), T("Бінди діють лише в цих програмах. Щоб планшет був видно поверх гри, оберіть у її налаштуваннях графіки вікно без рамки."), h("div.field", s.games.map((g) => h("div.rowed", g, h("button.link", { type: "button", onclick: () => call("removeGame", g) }, T("Прибрати")))), add)),
     row(T`Версія ${state.version}`, UPDATE[u.status], u.status === "ready" ? h("button.btn", { onclick: () => call("update") }, T("Оновити зараз")) : h("button.btn.second", { onclick: () => call("checkUpdate"), disabled: u.status === "loading" }, T("Перевірити"))),
     row(T("Вийти з програми"), T("Якщо лише приховати планшет, він і далі працює біля годинника Windows."), h("button.btn.danger", { onclick: () => call("quit") }, T("Вийти")))]));
@@ -604,9 +634,9 @@ function newsPage() {
   return h("section.page", h("div.head", h("h1", T("Що нового?"))), state.news.length ? h("ul.news.form.scroll", state.news.map((n) => h("li", h("div.rowed", h("h2", T(n.title), n.version === unread && h("span.count", T("нове"))), state.user.admin && cross(n)), h("p", T(n.text)), h("small", T`Версія ${n.version}, ${day.format(new Date(n.at))}`)))) : h("div.empty", h("p", T("Поки що нічого нового."))));
 }
 
-const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
+const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, rules: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
   dress(state.settings);
@@ -632,8 +662,7 @@ onState(async (next) => {
   if (came) { at.page = next.settings.look ? "binder" : "settings"; at.tab = "interface"; sideKey = null; }
   state = next;
   if (came) await restore();
-  // The open law may have changed on the forum while it is on the screen.
-  if (state.user && lawText && state.laws.list.find((l) => l.id === lawText.id)?.changedAt !== lawText.changedAt) lawText = await call("law", lawText.id);
+  if (state.user) await freshen();
   render();
 });
 onNote(({ text, kind, go, open: now }) => now ? follow(go) : say(text, kind, go));
