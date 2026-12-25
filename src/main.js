@@ -12,6 +12,7 @@ import { createSender } from "./sender.js";
 import { codeOf, createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
+import { PLAIN, interfaceValue } from "../ui/looks.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
 const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
@@ -77,6 +78,7 @@ async function start() {
     win.loadFile(join(ROOT, "ui/index.html"));
   }
   const scaled = () => ({ width: Math.round(SIZE.width * settings.size), height: Math.round(SIZE.height * settings.size) });
+  const resize = () => { win.setResizable(true); win.setSize(...Object.values(scaled())); win.setResizable(false); win.webContents.setZoomFactor(settings.size); };
   function show() { win.show(); win.setAlwaysOnTop(true, "screen-saver"); win.focus(); }
   function hide() { const back = win.isFocused(); win.hide(); if (back) keyboard.focusGame(); }
   const toggle = () => win.isVisible() ? hide() : show();
@@ -196,7 +198,7 @@ async function start() {
     },
     cancelSignIn() { signing?.abort(); },
   };
-  const LIMITS = { openDelay: [50, 2000], lineDelay: [300, 10_000], size: [0.7, 1.4], opacity: [0.4, 1] };
+  const LIMITS = { openDelay: [50, 2000], lineDelay: [300, 10_000], size: [0.7, 1.4], opacity: [0.4, 1], text: [0.85, 1.3], icons: [0.8, 1.6] };
   const closed = {
     signOut() { const secret = secretNow(); leave(); if (secret) site.forget(secret); },
     power: () => power(),
@@ -228,7 +230,13 @@ async function start() {
     set(key, value) {
       if (key in LIMITS) { const [min, max] = LIMITS[key]; if (!Number.isFinite(value)) return; settings[key] = Math.min(max, Math.max(min, value)); }
       else if (key === "mode") settings.mode = value === "paste" ? "paste" : "type";
-      else if (key === "look") { if (/^[a-z]{1,20}$/.test(value)) settings.look = value; }
+      else if (key === "look" || key in PLAIN) {
+        const kept = interfaceValue(key, value);
+        if (kept === undefined) return;
+        // Another look comes as it was drawn; the sizes stay, they are for the eyes.
+        if (key === "look") Object.assign(settings, PLAIN);
+        settings[key] = kept;
+      }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; settings.chatKey = value; }
       else if (key === "showKey" || key === "powerKey") {
@@ -238,9 +246,14 @@ async function start() {
         settings[key] = String(value);
       } else return;
       store.save(); hotkeys(true); trayMenu();
-      if (key === "size") { win.setResizable(true); win.setSize(...Object.values(scaled())); win.setResizable(false); win.webContents.setZoomFactor(settings.size); }
+      if (key === "size") resize();
       if (key === "opacity") win.setOpacity(settings.opacity);
       push();
+    },
+    plainInterface() {
+      const { size, opacity, text, icons } = DEFAULTS;
+      Object.assign(settings, PLAIN, { size, opacity, text, icons });
+      store.save(); resize(); win.setOpacity(opacity); push();
     },
     /** Remembers whichever program the person switches to in the next seconds. */
     async addGame() {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { NEWS } from "../src/news.js";
 import { codeOf, createSite, keyOf, newSecret } from "../src/site.js";
 import { openStore } from "../src/store.js";
+import { PENS, WALLS, contrast, inkOn, interfaceValue, penOn } from "../ui/looks.js";
 
 test("this version is described in «Що нового?»", () => {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
@@ -37,4 +38,14 @@ test("keeps data and sets a broken file aside", () => {
   const dir = mkdtempSync(join(tmpdir(), "b-")), file = join(dir, "x.json");
   const s = openStore(file, () => ({ a: 1 })); s.data.a = 2; s.save(); assert.equal(openStore(file, () => ({ a: 1 })).data.a, 2);
   writeFileSync(file, "{oops"); assert.equal(openStore(file, () => ({ a: 1 })).data.a, 1); assert.ok(readdirSync(dir).some((f) => f.includes("broken")));
+});
+
+test("the interface keeps only values that make sense, and text stays readable on any wallpaper", () => {
+  assert.equal(interfaceValue("wall", "#AABBCC"), "#aabbcc");
+  assert.equal(interfaceValue("wall", ""), "");
+  for (const [k, v] of [["wall", "red;}"], ["font", "constructor"], ["nav", "top"], ["look", "none"], ["look", ""], ["other", "x"]]) assert.equal(interfaceValue(k, v), undefined);
+  for (const wall of [...WALLS, "#808080", "#ff0000", "#777777"]) {
+    assert.ok(contrast(inkOn(wall), wall) >= 4, wall);
+    for (const pen of PENS) assert.ok(contrast(penOn(pen, wall), wall) >= 3, `${pen} on ${wall}`);
+  }
 });

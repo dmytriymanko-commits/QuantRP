@@ -1,4 +1,4 @@
-import { LOOKS, lookOf } from "./looks.js";
+import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, lookOf, penOn } from "./looks.js";
 const { call, onState, onNote } = window.binder;
 
 /** h("p.hint", {onclick}, "text", child): text is always text, never markup. */
@@ -16,11 +16,10 @@ function h(tag, props, ...children) {
   return el;
 }
 const ICONS = {
-  binder: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10M18.5 10h.01", laws: "M12 4v16M7 20h10M5 7h14M5 7l-3 6a3.2 3.2 0 0 0 6 0zM19 7l-3 6a3.2 3.2 0 0 0 6 0z",
-  look: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.6-1.8.4-3 2.2-3H18a3 3 0 0 0 3-3C21 7 17 3 12 3zM7.5 12h.01M9.5 7.800h.01M14.5 7.800h.01",
-  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-  power: "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0", hide: "M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.5M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9.6 9.6 0 0 0 4-.9M10 10a3 3 0 0 0 4 4",
-  play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", down: "M12 5v14M6 13l6 6 6-6",
+  binder: "M4 7h16v10H4zM8.5 13.5h7", laws: "M12 5v14M8.5 19h7M5 8h14M5 8l-2.5 5.5h5zM19 8l-2.5 5.5h5z", profile: "M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 19.5c.6-3.2 3.4-5 7-5s6.4 1.8 7 5",
+  gear: "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
+  power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
+  play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5",
 };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -37,7 +36,7 @@ const when = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", h
 const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
 
 let state = await call("state");
-const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1 };
+const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface" };
 /** Runs a request and shows what went wrong. True when it went well. */
 async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
 
@@ -94,7 +93,7 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["look", "Вигляд", "look"], ["profile", "Профіль", "profile"], ["settings", "Налаштування", "settings"]];
+const NAV = [["binder", "Біндер", "binder"], ["laws", "Законка", "laws"], ["profile", "Профіль", "profile"]];
 let sideKey, side;
 function sidebar() {
   const changed = state.laws.list.filter((l) => l.kind).length, fresh = state.newsRead !== state.news[0].version;
@@ -113,6 +112,7 @@ function bar() {
   const on = state.settings.on;
   $("tools").replaceChildren(...[
     state.user && h("button.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, on ? "Увімкнено" : "Вимкнено", h("span.switch", h("span", icon("power")))),
+    state.user && h("button.tool", { onclick: () => open("settings"), "aria-current": at.page === "settings" && "page", title: "Налаштування", "aria-label": "Налаштування" }, icon("gear")),
     h("button.tool", { onclick: () => call("hide"), title: `Приховати (${state.settings.showKey})`, "aria-label": "Приховати планшет" }, icon("hide")),
   ].filter(Boolean));
 }
@@ -230,44 +230,77 @@ function profilePage() {
     h("p.hint", "Ці дані підставляються в бінди замість {ім'я}, {посада} та {жетон}."), field("name", "Ім'я в грі", "Іван Коваль"), h("div.two", field("rank", "Посада або звання", "сержант"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
     h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Після виходу бінди залишаться на цьому комп'ютері.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
 }
-function lookPage() {
-  const now = lookOf(state.settings.look).id;
-  const mini = (l) => h(`span.mini.${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
-  return h("section.page", h("div.head", h("h1", "Вигляд планшета")), h("div.looks.form.scroll", LOOKS.map((l) => h("button", { "aria-pressed": String(l.id === now), onclick: () => call("set", "look", l.id) }, mini(l), h("span", l.name)))));
+/** What a person changed on top of the look. The wallpaper decides the colour of the text, so it is always readable. */
+function dress(s) {
+  const look = lookOf(s.look), root = document.documentElement, own = {}, from = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  Object.assign(root.dataset, { look: look.id, nav: state.user ? s.nav || look.nav : "", binds: s.binds || look.binds });
+  for (const k of ["--wall", "--ink", "--scheme", "--pen", "--on-pen", "--good", "--bad", "--mark", "--on-mark", "--metal", "--font", "--head", "--big", "--r", "--pill"]) root.style.removeProperty(k);
+  root.style.setProperty("--text", s.text); root.style.setProperty("--icons", s.icons);
+  if (s.wall || s.pen) {
+    const wall = s.wall || from("--wall"), ink = s.wall ? inkOn(wall) : "", pen = penOn(s.pen || from("--pen"), wall);
+    if (ink) { const dark = ink === "#f6f7f9"; Object.assign(own, { "--wall": wall, "--ink": ink, "--scheme": dark ? "dark" : "light", "--good": dark ? "#4cd08a" : "#1a8a4a", "--bad": dark ? "#ff8f88" : "#b92c25", "--metal": `color-mix(in srgb, ${ink} 22%, ${wall})` }); }
+    Object.assign(own, { "--pen": pen, "--on-pen": inkOn(pen), "--mark": `color-mix(in srgb, ${pen} 32%, transparent)`, "--on-mark": ink || "var(--ink)" });
+  }
+  if (s.font) Object.assign(own, { "--font": `${FONTS[s.font]}, sans-serif`, "--head": `${FONTS[s.font]}, sans-serif`, "--big": 1 });
+  if (s.corners) Object.assign(own, { "--r": { sharp: .12, soft: .6, round: 1.2 }[s.corners], "--pill": { sharp: .02, soft: .12, round: 1 }[s.corners] });
+  for (const [k, v] of Object.entries(own)) root.style.setProperty(k, v);
+  root.style.setProperty("--now", from("--pen"));
+}
+const row = (title, hint, control) => h("div.set", h("div", h("h2", title), hint && h("p.hint", hint)), control);
+/** A slider; what `live` does is seen while it is still being dragged. */
+function range(key, min, max, step, show, live) {
+  const o = h("output", show(state.settings[key])), i = h("input", { type: "range", min: String(min), max: String(max), step: String(step), oninput: () => { o.textContent = show(Number(i.value)); live?.(Number(i.value)); }, onchange: () => call("set", key, Number(i.value)) });
+  i.value = state.settings[key];
+  return h("div", i, o);
+}
+const percent = (v) => `${Math.round(v * 100)}%`;
+function interfaceTab() {
+  const s = state.settings, now = lookOf(s.look), css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const mini = (l) => h(`span.mini.${l.nav}`, { "data-look": l.id }, h("span", h("span.m-nav", h("i"), h("i"), h("i")), h(`span.m-main.${l.binds}`, h("b", "Біндер"), Array.from({ length: l.binds === "rows" ? 3 : l.binds === "small" ? 6 : 4 }, () => h("i")))));
+  const pick = (key, names) => { const el = h("select", { onchange: () => call("set", key, el.value) }, h("option", { value: "", selected: !s[key] }, "Як у вигляді"), Object.entries(names).map(([v, name]) => h("option", { value: v, selected: s[key] === v }, name))); return el; };
+  const colours = (key, list, what) => {
+    const own = h("input", { type: "color", value: s[key] || css(`--${key}`), title: "Свій колір", "aria-label": `${what}: свій колір`, oninput: () => dress({ ...s, [key]: own.value }), onchange: () => call("set", key, own.value) });
+    return h("div.rowed", h("div.swatches", list.map((c) => h("button", { type: "button", style: `background:${c}`, "aria-pressed": String(s[key] === c), "aria-label": `${what}: ${c}`, onclick: () => call("set", key, c) })), h("span.own", { "aria-pressed": String(Boolean(s[key]) && !list.includes(s[key])) }, own)));
+  };
+  const wide = (el) => { el.classList.add("wide"); return el; };
+  return [
+    h("div.looks", LOOKS.map((l) => h("button", { type: "button", "aria-pressed": String(l === now), onclick: () => call("set", "look", l.id) }, mini(l), h("span", l.name)))),
+    row("Розмір шрифту", null, range("text", .85, 1.3, .05, percent, (text) => dress({ ...s, text }))), row("Розмір іконок", null, range("icons", .8, 1.6, .1, percent, (icons) => dress({ ...s, icons }))),
+    wide(row("Колір обоїв", null, colours("wall", WALLS, "Обої"))), wide(row("Колір акценту", null, colours("pen", PENS, "Акцент"))),
+    row("Шрифт", null, pick("font", FONTS)), row("Меню", null, pick("nav", NAVS)), row("Список біндів", null, pick("binds", LISTS)), row("Кути", null, pick("corners", CORNERS)),
+    row("Розмір планшета", null, range("size", .7, 1.4, .05, percent)), row("Непрозорість", null, range("opacity", .4, 1, .05, percent)),
+    row("Повернути початковий вигляд", "Скине все, що ви змінили в цьому розділі, крім обраного вигляду.", h("button.btn.second", { type: "button", onclick: () => call("plainInterface") }, "Скинути")),
+  ];
 }
 function settingsPage() {
   const s = state.settings, u = state.update;
-  const row = (title, hint, control) => h("div.set", h("div", h("h2", title), hint && h("p.hint", hint)), control);
-  const range = (key, min, max, step, show) => { const o = h("output", show(s[key])), i = h("input", { type: "range", min: String(min), max: String(max), step: String(step), oninput: () => (o.textContent = show(Number(i.value))), onchange: () => call("set", key, Number(i.value)) }); i.value = s[key]; return h("div", i, o); };
-  const percent = (v) => `${Math.round(v * 100)}%`, seconds = (v) => `${(v / 1000).toLocaleString("uk-UA", { maximumFractionDigits: 2 })} с`;
+  const seconds = (v) => `${(v / 1000).toLocaleString("uk-UA", { maximumFractionDigits: 2 })} с`;
   const chat = h("select", { onchange: () => ask("set", "chatKey", chat.value) }, [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((c) => h("option", { value: c, selected: c === s.chatKey }, c)));
   const mode = h("select", { onchange: () => call("set", "mode", mode.value) }, h("option", { value: "type", selected: s.mode === "type" }, "Друкувати по літерах"), h("option", { value: "paste", selected: s.mode === "paste" }, "Вставляти через Ctrl+V"));
   const notify = h("input", { type: "checkbox", onchange: () => call("set", "notifyLaws", notify.checked) }); notify.checked = s.notifyLaws;
   const UPDATE = { none: "Нові версії завантажуються самі.", latest: "У вас найновіша версія.", loading: `Завантажую версію ${u.version}.`, ready: `Версія ${u.version} готова. Вона встановиться сама, коли ви не граєте.`, failed: "Не вдалося перевірити оновлення. Планшет спробує ще раз." };
   const add = h("button.link", { type: "button", onclick: async () => { add.textContent = "Перейдіть у вікно гри"; const r = await ask("addGame"); if (r.name) say(`Додано ${r.name}.`); render(true); } }, "Додати іншу програму");
-  return h("section.page", h("div.head", h("h1", "Налаштування")), h("div.form.scroll",
+  const tab = (id, name) => h("button", { type: "button", "aria-pressed": String(at.tab === id), onclick: () => { at.tab = id; render(true); } }, name);
+  return h("section.page", h("div.head", h("h1", "Налаштування")), h("div.tabs", tab("interface", "Інтерфейс"), tab("game", "Клавіші та гра")), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : [
     row("Показати або приховати планшет", null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), false)), row("Увімкнути або вимкнути біндер", "Діє в грі та коли планшет відкрито.", capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k))),
     row("Клавіша чату в грі", null, chat), row("Як вводити текст", "Якщо в чаті бракує літер, спробуйте інший спосіб.", mode),
     row("Пауза після відкриття чату", "Збільште, якщо зникає початок фрази.", range("openDelay", 50, 1000, 50, seconds)), row("Пауза між повідомленнями", "Замала пауза схожа на флуд у чаті.", range("lineDelay", 300, 5000, 100, seconds)),
-    row("Розмір планшета", null, range("size", .7, 1.4, .05, percent)), row("Непрозорість", null, range("opacity", .4, 1, .05, percent)),
     row("Сповіщати Windows про зміни в законах", null, notify),
     row("Програми гри", "Бінди діють лише в цих програмах. Щоб планшет був видно поверх гри, оберіть у її налаштуваннях графіки вікно без рамки.", h("div.field", s.games.map((g) => h("div.rowed", g, h("button.link", { type: "button", onclick: () => call("removeGame", g) }, "Прибрати"))), add)),
     row(`Версія ${state.version}`, UPDATE[u.status], u.status === "ready" ? h("button.btn", { onclick: () => call("update") }, "Оновити зараз") : h("button.btn.second", { onclick: () => call("checkUpdate"), disabled: u.status === "loading" }, "Перевірити")),
-    row("Вийти з програми", "Якщо лише приховати планшет, він і далі працює біля годинника Windows.", h("button.btn.danger", { onclick: () => call("quit") }, "Вийти"))));
+    row("Вийти з програми", "Якщо лише приховати планшет, він і далі працює біля годинника Windows.", h("button.btn.danger", { onclick: () => call("quit") }, "Вийти"))]));
 }
 let unread = "";
 function newsPage() {
   return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
 }
 
-const PAGES = { look: lookPage, binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
+const PAGES = { binder: () => at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { look: () => state.settings.look, binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
-  const look = lookOf(state.settings.look), root = document.documentElement;
-  Object.assign(root.dataset, { look: look.id, nav: state.user ? look.nav : "", binds: look.binds });
-  root.style.setProperty("--now", getComputedStyle(root).getPropertyValue("--pen"));
+  dress(state.settings);
   bar();
   if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
   if (at.page === "news" && state.newsRead !== state.news[0].version) unread = state.news[0].version; else if (at.page !== "news") unread = "";
@@ -286,7 +319,7 @@ function render(force) {
 
 onState(async (next) => {
   // Whoever comes for the first time begins by choosing a look.
-  if (!state.user && next.user) { at.page = next.settings.look ? "binder" : "look"; sideKey = null; }
+  if (!state.user && next.user) { at.page = next.settings.look ? "binder" : "settings"; at.tab = "interface"; sideKey = null; }
   state = next;
   // The open law may have changed on the forum while it is on the screen.
   if (state.user && lawText && state.laws.list.find((l) => l.id === lawText.id)?.changedAt !== lawText.changedAt) lawText = await call("law", lawText.id);
