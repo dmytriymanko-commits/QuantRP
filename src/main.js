@@ -1,5 +1,7 @@
 import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, screen, shell } from "electron";
 import { randomUUID } from "node:crypto";
+import { release } from "node:os";
+import { format } from "node:util";
 import { execFile } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -9,6 +11,7 @@ import { STARTER, cleanBind, missing, ownFolders, withoutRank } from "./binds.js
 import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
 import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
+import { actOf, createJournal, movesOf } from "./journal.js";
 import * as Laws from "./laws.js";
 import { NEWS, hasFresh, visibleNews } from "./news.js";
 import { createSender } from "./sender.js";
@@ -39,6 +42,21 @@ async function start() {
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
   let user = store.data.session?.user ?? null, signing = null, win, lawsWin, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
+  // ---- The journal for the administrator
+  const journal = createJournal({
+    store: openStore(join(app.getPath("userData"), "journal.json"), () => ({ waiting: [] }), () => {}),
+    person: () => user?.id, send: (events) => site.api(secretNow(), "log", "POST", { events }),
+  });
+  const { act, sys } = journal, complain = console.error;
+  console.error = (...what) => { complain(...what); sys("error", format(...what.map((w) => w instanceof Error ? w.message : w))); };
+  process.on("uncaughtExceptionMonitor", (e) => { sys("error", e.message); journal.save(); });
+  process.on("unhandledRejection", (e) => console.error("promise:", e));
+  if (store.data.awake) sys("broken", "збій, вимкнений комп'ютер або завершений процес");
+  if (store.data.version && store.data.version !== app.getVersion()) sys("updated", `${store.data.version}, тепер ${app.getVersion()}`);
+  sys("start", `${process.platform === "win32" ? "Windows" : process.platform} ${release()}`);
+  Object.assign(store.data, { awake: true, version: app.getVersion() }); store.save();
+  const titleOf = (book, id) => books[book]?.library.data.topics[id]?.title ?? "";
+
   // Two books come from the forum: the laws and the rules of the server.
   const place = process.env.BINDER_FORUM ? { listUrl: process.env.BINDER_FORUM, gap: 50, patience: 4000 } : {};
   const books = Object.fromEntries(["laws", "rules"].map((name) => [name, {
@@ -50,7 +68,7 @@ async function start() {
     ? (await import("./keys.js")).createKeyboard({ games: () => settings.games, clipboard })
     : { inGame: () => false, frontName: () => "", found: () => false, down: () => new Set(), needsAdmin: () => false, focusGame: async () => false, press() {}, releaseModifiers: async () => {}, write: async () => {} };
   const watcher = createWatcher();
-  const sender = createSender({ keyboard, sleep, onState: ({ problem, left }) => { if (left) watcher.chatLeftOpen(Date.now()); if (problem) note(problem, "error"); push(); } });
+  const sender = createSender({ keyboard, sleep, onState: ({ problem, left }) => { if (left) watcher.chatLeftOpen(Date.now()); if (problem) { note(problem, "error"); sys("bind", problem); } push(); } });
 
   /** This person's binds and profile. */
   function mine() {
@@ -91,6 +109,8 @@ async function start() {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (event) => event.preventDefault());
     w.webContents.on("did-finish-load", () => { w.webContents.setZoomFactor(settings.size); push(); });
+    w.webContents.on("render-process-gone", (_, d) => sys("window", `${title}: ${d.reason}`));
+    w.webContents.on("console-message", (e) => { if (e.level === "error") sys("error", `${title}: ${e.message}`); });
     w.on("moved", () => { const [x, y] = w.getPosition(); store.data[key] = { x, y }; store.save(); });
     w.on("focus", () => { lastUse = Date.now(); hotkeys(); });
     w.on("blur", () => { lastUse = Date.now(); hotkeys(); });
@@ -112,22 +132,22 @@ async function start() {
 
   // ---- The laws alone, in a window above the game
   function openLaws() {
-    const appear = () => { lawsWin.show(); lawsWin.setAlwaysOnTop(true, "screen-saver"); lawsWin.moveTop(); lawsWin.focus(); };
+    const appear = () => { lawsWin.show(); lawsWin.setAlwaysOnTop(true, "screen-saver"); lawsWin.moveTop(); lawsWin.focus(); act("lawsOpen"); };
     if (lawsWin && !lawsWin.isDestroyed()) return appear();
     lawsWin = makeWindow(LAWS_SIZE, "lawsPlace", T("Законодавча база"), "laws");
     lawsWin.once("ready-to-show", appear);
     lawsWin.on("close", (event) => { if (!quitting && user) { event.preventDefault(); hideLaws(); } });
   }
-  function hideLaws() { if (!lawsWin || lawsWin.isDestroyed()) return; const back = lawsWin.isFocused(); lawsWin.hide(); if (back) keyboard.focusGame(); }
+  function hideLaws() { if (!lawsWin || lawsWin.isDestroyed()) return; const back = lawsWin.isFocused(); lawsWin.hide(); act("lawsClose"); if (back) keyboard.focusGame(); }
   const toggleLaws = () => lawsWin && !lawsWin.isDestroyed() && lawsWin.isVisible() ? hideLaws() : openLaws();
 
-  function show() { win.show(); stayOnTop(); win.moveTop(); win.focus(); }
+  function show() { if (!win.isVisible()) act("show"); win.show(); stayOnTop(); win.moveTop(); win.focus(); }
   function stayOnTop() { win.setAlwaysOnTop(settings.onTop, settings.onTop ? "screen-saver" : "normal"); }
-  function pin() { settings.onTop = !settings.onTop; stayOnTop(); store.save(); trayMenu(); push(); }
-  function hide() { const back = win.isFocused(); win.hide(); if (back) keyboard.focusGame(); }
+  function pin() { settings.onTop = !settings.onTop; stayOnTop(); store.save(); trayMenu(); push(); act("pin", settings.onTop ? "поверх вікон" : "як звичайне вікно"); }
+  function hide() { const back = win.isFocused(); win.hide(); act("hide"); if (back) keyboard.focusGame(); }
   /** When other windows may cover the tablet, the key first brings it to the front. */
   const toggle = () => win.isVisible() && (settings.onTop || win.isFocused()) ? hide() : show();
-  function power(on = !settings.on) { settings.on = on; if (!on) sender.stop(); store.save(); hotkeys(); trayMenu(); push(); }
+  function power(on = !settings.on) { settings.on = on; if (!on) sender.stop(); store.save(); hotkeys(); trayMenu(); push(); act("power", on ? "увімкнув" : "вимкнув"); }
 
   function trayMenu() {
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -156,7 +176,11 @@ async function start() {
     // Keys Windows does not hold for the program are watched for while the game is in front, and the game sees them too.
     watched = new Set(Object.keys(wanted).filter((k) => !isGlobal(k) || (inGame && failed.includes(k))));
     // Outside the game only two keys are tried, so what failed in the game stays known.
-    if (inGame || failed.length) failedKeys = failed.filter((k) => !watched.has(k));
+    if (inGame || failed.length) {
+      const now = failed.filter((k) => !watched.has(k));
+      if (now.length && now.join() !== failedKeys.join()) sys("keys", now.join(", "));
+      failedKeys = now;
+    }
   }
   let choosing = false;
   function watchKeys() {
@@ -177,12 +201,22 @@ async function start() {
     inGame = now; watcher.reset(); hotkeys(); push();
   }
 
+  let gameWas = false, rightsWas = false;
+  function noteGame() {
+    const now = keyboard.found(), rights = keyboard.needsAdmin();
+    if (now !== gameWas) sys(now ? "gameOn" : "gameOff");
+    if (rights && !rightsWas) sys("rights");
+    gameWas = now; rightsWas = rights;
+  }
+
   async function fire(id) {
     const bind = user && settings.on && mine().binds.find((b) => b.id === id);
     if (!bind) return;
     const empty = missing(bind.text, mine().profile);
+    if (empty.length) sys("bind", `«${bind.title}»: порожній профіль`);
     if (empty.length) return note(T`Заповніть у профілі: ${empty.map((name) => T(name)).join(", ")}.`, "error", "profile");
     if (keyboard.needsAdmin()) return note(T("Гру запущено від імені адміністратора, тому Windows не пропускає текст. Перезапустіть біндер так само."), "error", "settings");
+    act(sender.running() === id ? "stop" : "fire", `«${bind.title}»${bind.hotkey ? `, клавіша ${bind.hotkey}` : ""}`);
     await sender.send(bind, mine().profile, settings);
   }
 
@@ -199,7 +233,7 @@ async function start() {
     reading = reading.then(() => readBook(name, book, withPerson)).catch((e) => console.error("book:", e));
   }
   async function readBook(name, { library, forum, state }, withPerson) {
-    const news = [];
+    const news = [], called = name === "rules" ? "Правила сервера" : "Законодавча база";
     let ids = [], missed = 0;
     try {
       for await (const step of forum.read({ withPerson })) {
@@ -211,7 +245,8 @@ async function start() {
       }
       for (const title of Laws.finish(library.data, ids)) news.push(["gone", { title }]);
       if (missed) state.problem = "part";
-    } catch (e) { console.error(`${name}:`, e.message); state.problem = e instanceof NeedsPerson ? "person" : "offline"; }
+      sys("forum", `${called}: тем ${ids.length}, змін ${news.length}${missed ? `, не прочитано ${missed}` : ""}`);
+    } catch (e) { console.error(`${name}:`, e.message); state.problem = e instanceof NeedsPerson ? "person" : "offline"; sys("forumFailed", `${called}: ${state.problem === "person" ? "форум просить підтвердити, що це людина" : e.message}`); }
     library.save(); state.busy = false; push();
     if (news.length) announce(name, news);
   }
@@ -265,7 +300,7 @@ async function start() {
         const who = await site.wait(secret, { signal: mineNow.signal });
         if (!who) return;
         if (who.blocked !== undefined) return shut(who.blocked);
-        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); booksOnTime();
+        user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); act("signIn"); show(); booksOnTime();
       } catch (e) { return { error: e.message }; }
       finally { if (signing === mineNow) signing = null; push(); }
     },
@@ -273,7 +308,7 @@ async function start() {
   };
   const LIMITS = { openDelay: [50, 2000], lineDelay: [300, 10_000], size: [0.7, 1.4], opacity: [0.4, 1], text: [0.85, 1.3], icons: [0.8, 1.6] };
   const closed = {
-    signOut() { const secret = secretNow(); leave(); if (secret) site.forget(secret); },
+    async signOut() { const secret = secretNow(); act("signOut"); await Promise.race([journal.flush(), sleep(3000)]); leave(); if (secret) site.forget(secret); },
     power: () => power(),
     async fire(id) {
       if (sender.running() === id) return sender.stop();
@@ -422,17 +457,30 @@ async function start() {
     update: () => updates.install(),
     checkUpdate: () => updates.check(),
     /** Where the person is: the section, the category, the open law, a half-written bind. The next start begins there. */
-    view(which, what) { if (!["main", "laws"].includes(which) || JSON.stringify(what ?? null).length > 20_000) return; const me = mine(); me.view = { ...me.view, [which]: what }; store.save(); },
+    view(which, what) { if (!["main", "laws"].includes(which) || JSON.stringify(what ?? null).length > 20_000) return; const me = mine(); for (const [code, detail] of movesOf(me.view?.[which], what, titleOf)) act(code, detail); me.view = { ...me.view, [which]: what }; store.save(); },
+    log: (kind, q, before) => site.api(secretNow(), `admin/log?${new URLSearchParams({ kind: String(kind), q: String(q), before: String(before ?? "") })}`),
   };
   ipcMain.handle("call", async (event, name, ...args) => {
     if (!windows().some((w) => w.webContents === event.sender)) return;
     lastUse = Date.now();
-    if (Object.hasOwn(open, name)) return open[name](...args);
-    if (user && Object.hasOwn(closed, name)) return closed[name](...args);
+    const run = Object.hasOwn(open, name) ? open[name] : user && Object.hasOwn(closed, name) ? closed[name] : null;
+    if (!run) return;
+    const what = actOf(name, args, { binds: user ? mine().binds : [], titleOf });
+    if (Array.isArray(what) && name === "quit") act(...what);
+    const result = await run(...args);
+    if (what && result?.error) sys("refused", `${name}: ${result.error}`);
+    else if (what && !result?.canceled && name !== "quit") act(...(typeof what === "function" ? what(result) : what));
+    return result;
   });
 
+  let updateWas = "none";
+  function noteUpdate() {
+    const { status, version } = updates?.state ?? {};
+    if (status && status !== updateWas && status !== "failed") { updateWas = status; sys("update", { latest: "найновіша версія", loading: `завантажується ${version}`, ready: `${version} готова до встановлення` }[status]); }
+    push();
+  }
   const updates = startUpdates({
-    packaged: app.isPackaged, busyAt: () => lastUse, onState: push,
+    packaged: app.isPackaged, busyAt: () => lastUse, onState: noteUpdate,
     beforeInstall() { quitting = true; store.data.hiddenOnce = !win.isVisible(); store.save(); },
   });
   const hidden = store.data.hiddenOnce; delete store.data.hiddenOnce;
@@ -441,9 +489,10 @@ async function start() {
   createWindow(hidden);
   app.on("second-instance", show);
   app.on("before-quit", () => { quitting = true; });
-  app.on("will-quit", () => globalShortcut.unregisterAll());
+  app.on("will-quit", () => { globalShortcut.unregisterAll(); sys("stop"); journal.save(); store.data.awake = false; store.save(); });
   hotkeys(true);
   setInterval(watchGame, 250); setInterval(watchKeys, 15);
+  setInterval(noteGame, 5000); setTimeout(journal.flush, 3000); setInterval(journal.flush, 20_000);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
   setTimeout(() => { booksOnTime(); setInterval(booksOnTime, 20_000); }, 5000);
 }

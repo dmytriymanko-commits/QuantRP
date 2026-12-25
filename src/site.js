@@ -28,7 +28,7 @@ export function createSite({ url, version = "", using = () => false, fetch = glo
     let answer;
     try {
       answer = await fetch(`${url}/binder/${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(20_000),
-        headers: { authorization: `Bearer ${secret}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        headers: { authorization: `Bearer ${secret}`, "x-dodatok": version, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       if (answer.status === 204) return {};
       const data = await answer.json();
       if (answer.ok) return data;

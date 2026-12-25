@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { isDue } from "../src/laws.js";
 import { NEWS } from "../src/news.js";
 import { codeOf, createSite, keyOf, newSecret } from "../src/site.js";
+import { ACTS, SERVER, SYSTEM, actOf, createJournal, movesOf, scrub } from "../src/journal.js";
 import { EN } from "../ui/en.js";
 import { CORNERS, LISTS, LOOKS, NAVS } from "../ui/looks.js";
 import { T, setLang } from "../ui/lang.js";
@@ -62,7 +63,7 @@ test("the interface keeps only values that make sense, and text stays readable o
 
 test("every text has its English, with the same places for values", () => {
   const dirs = ["../src/", "../ui/"], keys = NEWS.flatMap((n) => [n.title, n.text]);
-  for (const list of [LOOKS.map((l) => l.name), Object.values(NAVS), Object.values(LISTS), Object.values(CORNERS), ["Інше"]]) keys.push(...list);
+  for (const list of [LOOKS.map((l) => l.name), Object.values(NAVS), Object.values(LISTS), Object.values(CORNERS), Object.values(ACTS), Object.values(SYSTEM), SERVER, ["Інше"]]) keys.push(...list);
   for (const dir of dirs) for (const f of readdirSync(new URL(dir, import.meta.url))) {
     if (!f.endsWith(".js") || f === "en.js" || f === "lang.js") continue;
     const source = readFileSync(new URL(dir + f, import.meta.url), "utf8");
@@ -87,4 +88,29 @@ test("the laws are read once a day, at 00:01 in Kyiv", () => {
   assert.ok(isDue(0)); assert.ok(!isDue(at("2026-12-26T00:01:05+02:00"), at("2026-12-26T23:59:00+02:00")));
   assert.ok(!isDue(at("2026-12-26T12:00:00+02:00"), at("2026-12-27T00:00:59+02:00"))); assert.ok(isDue(at("2026-12-26T12:00:00+02:00"), at("2026-12-27T00:01:00+02:00")));
   assert.ok(isDue(at("2026-07-01T23:50:00+03:00"), at("2026-07-02T00:01:00+03:00")));
+});
+
+test("the journal keeps entries until the site takes them, and the acts of one person never go under another name", async () => {
+  let who = "1", now = 1e12, answer = { error: "offline" }, saved = 0; const sent = [], store = { data: {}, save: () => saved++ };
+  const j = createJournal({ store, person: () => who, clock: () => now, send: async (e) => { if (!answer.error) sent.push(...e); return answer; } });
+  await j.flush();
+  j.sys("start", "Windows 11"); j.act("page", "Біндер"); j.act("nonsense");
+  for (const v of ["1", "1.1", "1.2"]) { now += 1000; j.act("setting", `розмір шрифту: ${v}`); }
+  j.act("setting", "прозорість: 1"); for (let i = 0; i < 5; i++) j.sys("error", "site: fetch failed");
+  await j.flush(); assert.equal(store.data.waiting.length, 5);
+  who = "2"; answer = {}; await j.flush();
+  assert.deepEqual(sent.map((e) => e.what), [SYSTEM.start, SYSTEM.error]); assert.equal(store.data.waiting.length, 3);
+  who = "1"; await j.flush(); assert.deepEqual(sent.slice(2).map((e) => e.detail), ["Біндер", "розмір шрифту: 1.2", "прозорість: 1"]); assert.deepEqual(Object.keys(sent[2]), ["kind", "at", "what", "detail"]);
+  who = null; j.act("page", "Біндер"); assert.equal(store.data.waiting.length, 0); j.save(); assert.ok(saved);
+  who = "1"; for (let i = 0; i < 2100; i++) j.act("fire", String(i)); assert.equal(store.data.waiting.length, 2000); await j.flush(); assert.equal(store.data.waiting.length, 0); j.save();
+});
+test("the journal names acts, without texts of binds, the profile or ideas", () => {
+  const binds = [{ id: "a", title: "Привітання", text: "ТАЄМНИЦЯ" }], ctx = { binds, titleOf: () => "Кодекс" };
+  assert.deepEqual(actOf("deleteBind", ["a"], ctx), ["bindDrop", "«Привітання»"]); assert.deepEqual(actOf("set", ["look", "neon"], ctx), ["setting", "вигляд: Неон"]); assert.equal(actOf("set", ["nonsense", 1], ctx), undefined);
+  assert.deepEqual(actOf("saveBind", [{ title: "Нове", hotkey: "F5", text: "ТАЄМНИЦЯ" }], ctx), ["bindNew", "«Нове», клавіша F5"]);
+  for (const call of [["saveProfile", { name: "ТАЄМНИЦЯ" }], ["idea", "ТАЄМНИЦЯ"], ["shopShare", { title: "x", faction: "EMS", about: "ТАЄМНИЦЯ" }], ["saveBind", { ...binds[0] }], ["hotkey", ["KeyA"]], ["view", "main", {}]]) assert.ok(!JSON.stringify(actOf(call[0], call.slice(1), ctx) ?? "").includes("ТАЄМНИЦЯ"));
+  const before = { page: "laws", books: { laws: { law: "1", query: "" } } };
+  assert.deepEqual(movesOf(before, before), []); assert.deepEqual(movesOf(before, { page: "binder", news: true, books: before.books }), [["page", "Що нового?"]]);
+  assert.deepEqual(movesOf(before, { page: "laws", edit: { text: "ТАЄМНИЦЯ" }, books: { laws: { law: "2", query: "арешт" } } }, () => "Кодекс"), [["law", "«Кодекс»"], ["search", "Законодавча база: арешт"]]);
+  assert.equal(scrub("ENOENT C:\\Users\\Іван Коваль\\x".replace(" Коваль", "")), "ENOENT ~\\x");
 });

@@ -66,7 +66,7 @@ function keep(now) {
   if (!state.user) return;
   const books = { ...shelf, [book]: { law: at.law, query: at.query } };
   for (const b in books) books[b] = { law: books[b].law, query: books[b].query };
-  const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? "binder" : at.page, folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
+  const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? "binder" : at.page, news: at.page === "news", folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
   if (text === kept) return;
   clearTimeout(keeping);
   const save = () => { kept = text; return call("view", ALONE ? "laws" : "main", view); };
@@ -488,15 +488,15 @@ function profilePage() {
   if (!state.user.admin) at.desk = "me";
   const tab = (id, name, n) => h("button", { type: "button", "aria-pressed": String(at.desk === id), onclick: () => { at.desk = id; at.block = null; render(true); if (id !== "me") openDesk(); } }, name, n > 0 && h("span.n", String(n)));
   return h("section.page", h("div.head", h("h1", T("Профіль")), state.user.admin && h("span.key", T("Адміністратор"))),
-    state.user.admin && h("div.tabs", tab("me", T("Профіль")), tab("stats", T("Статистика")), tab("ideas", T("Скринька ідей"), state.user.ideas), tab("blocked", T("Чорний список"))),
-    at.desk === "me" ? myProfile() : desk.error ? h("div.alert", h("p", desk.error), h("button.btn", { onclick: openDesk }, T("Спробувати ще раз"))) : !desk.data ? h("p.hint", T("Завантажую")) : { stats: statsTab, ideas: ideasTab, blocked: blockedTab }[at.desk]());
+    state.user.admin && h("div.tabs.many", tab("me", T("Профіль")), tab("stats", T("Статистика")), tab("ideas", T("Скринька ідей"), state.user.ideas), tab("blocked", T("Чорний список")), tab("user", T("Логи користувача")), tab("app", T("Логи Dodatok"))),
+    at.desk === "me" ? myProfile() : at.desk in logs ? logTab(at.desk) : desk.error ? h("div.alert", h("p", desk.error), h("button.btn", { onclick: openDesk }, T("Спробувати ще раз"))) : !desk.data ? h("p.hint", T("Завантажую")) : { stats: statsTab, ideas: ideasTab, blocked: blockedTab }[at.desk]());
 }
 function myProfile() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
   let later; const save = (e) => { const data = Object.fromEntries(new FormData(e.currentTarget)); clearTimeout(later); later = setTimeout(() => call("saveProfile", data), 200); };
   return h("form.form.scroll", { oninput: save, onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say(T("Збережено.")); } },
     h("p.hint", T("Ці дані підставляються в бінди замість {ім'я} та {жетон}.")), h("div.two", field("name", T("Ім'я в грі"), T("Іван Коваль")), field("badge", T("Номер жетона"), "77")), h("div", h("button.btn", T("Зберегти"))),
-    h("div.set", h("div", h("h2", T`Ви увійшли як ${state.user.name}`), h("p.hint", T`Після виходу бінди залишаться на цьому комп'ютері.${state.user.admin ? "" : T(" Адміністратор бачить ваше ім'я, версію програми й час користування.")}`)), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, T("Вийти"))));
+    h("div.set", h("div", h("h2", T`Ви увійшли як ${state.user.name}`), h("p.hint", T`Після виходу бінди залишаться на цьому комп'ютері.${state.user.admin ? "" : T(" Адміністратор бачить ваше ім'я, версію програми, час користування й журнал дій у Dodatok, зокрема назви біндів і пошукові запити. Тексти біндів, дані профілю й написане в грі до журналу не потрапляють.")}`)), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, T("Вийти"))));
 }
 
 // ---- The administrator's desk: statistics, ideas, the black list
@@ -538,6 +538,33 @@ function blockedTab() {
     h("div.rowed", h("button.btn.danger", T("Заблокувати")), h("span.hint", T("Dodatok закриється для людини протягом хвилини. На сайті сім'ї нічого не зміниться.")))),
     blocked.length ? h("ul.lines-list", blocked.map((p) => h("li", personOf(p), h("span.hint.wide-hint", p.reason || T("Без причини")), h("span.hint", when.format(p.at)), h("button.btn.second", { onclick: () => change(T("Доступ відкрито."), "unblock", p.id) }, T("Розблокувати"))))) : h("p.hint", T("Список порожній.")));
 }
+
+// ---- The logs: what people do in Dodatok, and how the program itself works
+const logs = { user: { q: "" }, app: { q: "" } };
+const moment = new Intl.DateTimeFormat(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+let refreshLog = () => {};
+function logTab(kind) {
+  const mine = logs[kind], list = h("ul.log"), more = h("button.btn.second", { type: "button", onclick: () => load(true) }, T("Показати давніші")), hint = h("p.hint", T("Завантажую")), box = h("div.scroll.desk", hint, list, h("div.rowed", more));
+  const input = h("input", { type: "search", value: mine.q, maxlength: "100", placeholder: T("Нік, дія, версія чи дата"), "aria-label": T("Пошук у логах") });
+  let last = null, asked = 0, later;
+  const line = (e) => h("li", h("time", moment.format(e.at)), e.who ? h("button.link", { type: "button", title: `@${e.username}`, onclick: () => { input.value = e.username; search(); } }, e.name) : h("span.hint", T("Сервер")), h("p", h("strong", T(e.what)), e.detail && ` ${e.detail}`), h("small", e.version));
+  more.hidden = true;
+  async function load(older) {
+    const now = ++asked, r = await call("log", kind, input.value.trim(), older && last ? `${last.at}-${last.id}` : "");
+    if (now !== asked) return;
+    if (!r?.events) { hint.hidden = false; hint.textContent = r?.error ?? T("Сайт не відповідає."); return; }
+    if (older) list.append(...r.events.map(line)); else list.replaceChildren(...r.events.map(line));
+    last = r.events.at(-1) ?? last; more.hidden = !r.more;
+    hint.hidden = list.children.length > 0; hint.textContent = input.value.trim() ? T("Нічого не знайдено.") : T("Записів ще немає.");
+  }
+  const search = () => { mine.q = input.value; clearTimeout(later); later = setTimeout(load, 250); };
+  input.addEventListener("input", search);
+  // New entries come by themselves while the top of the list is on the screen and nothing older was opened.
+  refreshLog = () => { if (box.isConnected && !document.hidden && box.scrollTop < 40 && list.children.length <= 100) load(); };
+  load();
+  return h("div.logs", input, h("p.hint", kind === "user" ? T("Що люди роблять у Dodatok. Записи зберігаються 90 днів.") : T("Запуски, оновлення, звірка з форумом і помилки. Записи зберігаються 90 днів.")), box);
+}
+setInterval(() => refreshLog(), 10_000);
 
 // ---- Ideas for the administrator
 function ideaPage() {
@@ -636,7 +663,7 @@ function newsPage() {
 
 const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, rules: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
   dress(state.settings);

@@ -124,6 +124,7 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 
 /* The shop */
 .shop { display: inline-flex; align-items: center; gap: .45rem; min-height: 40px; padding: .3rem .9rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
+.tabs.many { gap: 2px; margin-left: -.55rem; } .tabs.many button { padding: 0 .55rem; font-size: .93rem; }
 .tabs .n { margin-left: .4rem; opacity: .65; font-size: .85em; } .about { max-width: 70ch; margin-top: 8px; }
 .page > .hint + .binds, .about + .binds { margin-top: 14px; } .whole .bind { grid-template-rows: auto auto auto; align-content: start; min-height: auto; } .whole.binds { grid-auto-rows: max-content; } .bind .lines { display: block; overflow: visible; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .set-card { cursor: pointer; transition: background .15s; } .set-card:hover { background: var(--lift); } .set-card h2 .link { color: inherit; font: inherit; } .set-card .foot { gap: 10px; } .set-card .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -181,6 +182,11 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .exit.sure { width: auto; padding: 0 .8rem; border-radius: calc(99px * var(--pill)); background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-size: .84rem; font-weight: 600; }
 
 .bar .book { height: 34px; padding: 0 1rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-weight: 500; cursor: pointer; -webkit-app-region: no-drag; } .bar .book[aria-pressed=true] { background: var(--lift); color: var(--ink); }
+
+/* ---- The logs */
+.logs { display: flex; flex-direction: column; flex: 1; min-height: 0; } .logs > input { flex: none; max-width: 26rem; border-radius: calc(99px * var(--pill)); } .logs > .hint { margin: 8px 0; }
+.log { margin: 0 0 14px; padding: 0; list-style: none; font-size: .9rem; } .log li { display: grid; grid-template-columns: 9.2rem 8.5rem minmax(0, 1fr) auto; gap: 0 14px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--edge); }
+.log time, .log small { color: var(--soft); font-size: .84rem; font-variant-numeric: tabular-nums; } .log p { margin: 0; overflow-wrap: anywhere; color: var(--soft); } .log strong { color: var(--ink); font-weight: 600; } .log .link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- A section of the menu that the mouse holds */
 .nav button { touch-action: none; user-select: none; } .nav[data-sorting] button { transition: transform .16s; } .nav[data-sorting] .held { z-index: 1; transition: none; cursor: grabbing; background: var(--solid); color: var(--ink); box-shadow: 0 6px 16px rgb(0 0 0 / .35); }
