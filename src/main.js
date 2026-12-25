@@ -1,8 +1,10 @@
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, safeStorage, screen, shell } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, screen, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { join } from "node:path";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { FILE_LIMIT, fileName, fromFile, toFile } from "./bindfile.js";
 import { STARTER, cleanBind, missing } from "./binds.js";
 import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
@@ -17,6 +19,7 @@ import { startUpdates } from "./updates.js";
 import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
+const JSON_ONLY = [{ name: "Профіль біндів", extensions: ["json"] }];
 const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
@@ -238,6 +241,26 @@ async function start() {
       if (opensChat(got.hotkey, settings.chatKey)) return { error: `Клавіша ${settings.chatKey} відкриває чат гри. Оберіть іншу.` };
       const by = got.hotkey && takenKeys(except)[got.hotkey];
       return by ? { error: `Ця клавіша вже зайнята: ${by}.` } : got;
+    },
+    async bindsSave(folder) {
+      const text = toFile(mine().binds, folder);
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: "Зберегти профіль біндів", defaultPath: join(app.getPath("documents"), fileName(folder)), filters: JSON_ONLY });
+      if (canceled || !filePath) return { canceled: true };
+      try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося зберегти файл. Оберіть іншу папку." }; }
+      return { name: basename(filePath) };
+    },
+    async bindsLoad() {
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Завантажити профіль біндів", properties: ["openFile"], filters: JSON_ONLY });
+      if (canceled || !filePaths[0]) return { canceled: true };
+      let text;
+      try {
+        if ((await stat(filePaths[0])).size > FILE_LIMIT) return { error: "Файл завеликий для профілю біндів." };
+        text = await readFile(filePaths[0], "utf8");
+      } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося прочитати файл." }; }
+      const me = mine(), { binds, ...done } = fromFile(text, me.binds, { taken: takenKeys(), chatKey: settings.chatKey });
+      if (done.error) return done;
+      me.binds = binds; store.save(); hotkeys(true); push();
+      return done;
     },
     shop: () => site.shop(secretNow()),
     shopSet: (id) => site.shop(secretNow(), `/${Number(id)}`),

@@ -146,11 +146,29 @@ function binderPage() {
     li.classList.toggle("live", live);
     return li;
   };
-  return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("div.rowed.push", h("button.shop", { onclick: openShop, title: "Готові профілі від інших гравців" }, icon("cart"), "Магазин"), h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд"))),
+  return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("div.rowed.push", h("button.shop", { onclick: openShop, title: "Готові профілі від інших гравців" }, icon("cart"), "Магазин"),
+      h("button.shop", { onclick: loadFile, title: "Додати бінди з файлу .json" }, icon("down"), "З файлу"),
+      h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? `Зберегти папку «${at.folder}» у файл .json` : "Зберегти всі бінди у файл .json" }, icon("up"), "У файл"),
+      h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд"))),
     !state.settings.on && h("div.alert", h("p", "Біндер вимкнено, клавіші в грі не діють."), h("button.btn", { onclick: () => call("power") }, "Увімкнути")),
     state.game.needsAdmin && h("div.alert", h("p", "Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст."), h("button.btn", { onclick: () => call("asAdmin") }, "Перезапустити біндер так само")),
     folders.length > 1 && h("div.tabs", tab("", "Усі"), folders.map((f) => tab(f, f))),
     shown.length ? h("ul.binds.scroll", shown.map(row)) : h("div.empty", h("p", "Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням.")));
+}
+
+// ---- The same binds as a .json file
+async function saveFile() {
+  const r = await call("bindsSave", at.folder);
+  if (r?.error) say(r.error, "error"); else if (r?.name) say(`Збережено: ${r.name}`);
+}
+async function loadFile() {
+  const r = await call("bindsLoad");
+  if (r?.error) return say(r.error, "error");
+  if (!r || r.canceled) return;
+  if (!r.added) return say("Усі бінди з цього файлу вже є в біндері.");
+  state = await call("state");
+  say(`Додано ${plural(r.added, "бінд", "бінди", "біндів")}.${r.skipped ? ` Уже були: ${r.skipped}.` : ""}${r.lost ? ` Без клавіші: ${r.lost}, бо її вже зайнято.` : ""}`);
+  at.folder = r.folder; render(true);
 }
 
 // ---- The shop: ready sets of binds from other people, by faction

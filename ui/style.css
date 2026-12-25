@@ -87,7 +87,7 @@ svg.i { width: calc(19px * var(--icons, 1)); height: calc(19px * var(--icons, 1)
 .tabs button[aria-pressed=true] { background: var(--lift); color: var(--ink); }
 
 /* Binds stand like widgets: what it does, what it says, which key. */
-.binds { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; margin: 0 -22px; padding: 0 22px 20px; }
+.binds { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; grid-auto-rows: max-content; align-content: start; margin: 0 -22px; padding: 0 22px 20px; }
 .bind { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; min-width: 0; min-height: 138px; padding: 14px 12px 10px 16px; border-radius: calc(18px * var(--r)); background: var(--tile); }
 .bind h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bind p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--soft); font-size: .86rem; line-height: 1.45; padding-right: 6px; align-self: start; }
@@ -110,7 +110,7 @@ textarea { min-height: 150px; resize: none; line-height: 1.55; }
 input[type=checkbox] { appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: calc(99px * var(--pill)); background: radial-gradient(circle at 14px 50%, #fff 10.5px, transparent 11px) var(--off); cursor: pointer; } input[type=checkbox]:checked { background: radial-gradient(circle at 32px 50%, var(--on-pen) 10.5px, transparent 11px) var(--on); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips button { height: 30px; padding: 0 .75rem; border: 0; border-radius: calc(99px * var(--pill)); background: var(--lift); font-size: .86rem; cursor: pointer; }
 .capture { min-width: 170px; min-height: 42px; padding: .3rem .9rem; border: 1px solid transparent; border-radius: calc(13px * var(--r)); background: var(--lift); cursor: pointer; } .capture.now { border-color: var(--pen); color: var(--pen); }
-.rowed { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .push { margin-left: auto; }
+.rowed { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .push { margin-left: auto; } .head .push { justify-content: flex-end; }
 
 .set { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: center; gap: 4px 20px; min-height: 62px; padding: 10px 0; border-bottom: 1px solid var(--edge); } .set:last-child { border: 0; } .set > :last-child { justify-self: end; } .set .rowed { justify-content: flex-end; } .set .field { justify-items: end; }
 input[type=range] { appearance: none; width: 200px; height: 6px; border-radius: 9px; background: var(--off); vertical-align: middle; } input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--pen); cursor: pointer; }
@@ -166,7 +166,7 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 [data-nav=dock] .side .logo { width: 34px; height: 34px; margin: 0 4px; } [data-nav=dock] .nav { display: flex; gap: 6px; width: auto; margin: 0; } [data-nav=dock] .nav button { flex-direction: row; gap: .7rem; width: 50px; min-height: 0; height: 50px; padding: 0; border-radius: calc(16px * var(--r)); } [data-nav=dock] .nav button[aria-current] > span:first-of-type { display: inline; } [data-nav=dock] .nav button[aria-current] { width: auto; padding: 0 1.1rem; }
 [data-nav=dock] .nav .count { top: -4px; left: auto; right: -4px; } [data-nav=dock] .whats-new { margin: 0 4px; } [data-nav=dock] .me { width: auto; padding: 0; }
 [data-binds=small] .binds { grid-template-columns: repeat(3, 1fr); } [data-binds=small] .bind { min-height: 124px; padding: 12px 10px 8px 14px; }
-[data-binds=rows] .binds { grid-template-columns: 1fr; gap: 6px; } [data-binds=rows] .bind { grid-template: auto auto / minmax(0, 1fr) auto; min-height: 0; gap: 0 16px; padding: 10px 10px 10px 16px; } [data-binds=rows] .bind p { -webkit-line-clamp: 1; } [data-binds=rows] .foot { grid-area: 1 / 2 / 3 / 3; gap: 14px; }
+[data-binds=rows] .binds { grid-template-columns: 1fr; gap: 6px; } [data-binds=rows] .bind { grid-template: max-content max-content / minmax(0, 1fr) auto; min-height: 0; gap: 0 16px; padding: 10px 10px 10px 16px; } [data-binds=rows] .bind p { -webkit-line-clamp: 1; } [data-binds=rows] .foot { grid-area: 1 / 2 / 3 / 3; gap: 14px; }
 
 /* ---- Choosing a look: each card is a small tablet dressed in it */
 .looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; padding: 5px; }

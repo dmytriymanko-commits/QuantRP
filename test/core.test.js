@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { STARTER, cleanBind, fill, missing, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
+import { fileName, fromFile, toFile } from "../src/bindfile.js";
 import { install, packed } from "../src/shop.js";
 import { PLAIN, isWorn, keepInterface, useInterface, wear } from "../ui/looks.js";
 import { openStore } from "../src/store.js";
@@ -54,6 +55,17 @@ test("a set from the shop comes as one folder and never takes a busy key", () =>
   const two = install(one.binds, set, { ...opts, taken: { Q: "«Моє»", "E+R": "«Б»" } });
   assert.equal(two.binds.length, 5, "the second time it replaces its own copy"); assert.equal(two.binds[2].hotkey, "E+R");
   assert.deepEqual(packed(two.binds, ["Мої"]), [{ folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }]);
+});
+test("binds go to a file and come back", () => {
+  const binds = [{ id: "a", folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true, from: 7 }, { id: "b", folder: "Рація", title: "Б", text: "/me два", hotkey: "E+R", enter: false }];
+  const opts = { taken: {}, chatKey: "T" }, file = toFile(binds), back = fromFile(`\uFEFF${file}`, [], opts);
+  assert.deepEqual(back.binds.map(({ id, ...b }) => b), [{ folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }, { folder: "Рація", title: "Б", text: "/me два", hotkey: "E+R", enter: false }]);
+  assert.ok(!file.includes("from")); assert.equal(JSON.parse(toFile(binds, "Рація")).binds.length, 1);
+  const again = fromFile(file, binds, opts); assert.deepEqual([again.added, again.skipped, again.binds.length], [0, 2, 2], "nothing doubles");
+  const busy = fromFile(JSON.stringify([{ text: "а", hotkey: "Q" }, { text: "б", hotkey: "T" }, { text: 5 }, null, { text: "в", hotkey: { x: 1 } }]), binds, { ...opts, taken: { Q: "«Моє»" } });
+  assert.deepEqual([busy.added, busy.lost], [3, 2]);
+  for (const bad of ["{", "null", "5", "{}", "[]", '{"binds":[{}]}', JSON.stringify(Array(501).fill({ text: "а" }))]) assert.ok(fromFile(bad, binds, opts).error, bad.slice(0, 20));
+  assert.equal(fileName('A/B: "1"'), "Dodatok A B 1 .json".replace(" .", "."));
 });
 test("finds words, numbers and signs", () => {
   const at = (text, q) => hits(text, wordsOf(q)).map(([a, b]) => text.slice(a, b));
