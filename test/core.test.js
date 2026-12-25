@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STARTER, cleanBind, fill, missing, withoutRank, steps } from "../src/binds.js";
+import { STARTER, cleanBind, fill, missing, ownFolders, withoutRank, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
 import { fileName, fromFile, toFile } from "../src/bindfile.js";
 import { hasFresh, visibleNews } from "../src/news.js";
@@ -86,7 +86,7 @@ test("finds words, numbers and signs", () => {
 test("checks a bind before saving", () => {
   assert.ok(cleanBind({ text: " \n[пауза 2]" }).error);
   assert.match(cleanBind({ text: "а", hotkey: "F5" }, { F5: "Рація" }).error, /Рація/);
-  assert.deepEqual(cleanBind({ id: "1", text: "привіт" }).bind, { id: "1", title: "привіт", folder: "Мої", text: "привіт", hotkey: "", enter: true });
+  assert.deepEqual(cleanBind({ id: "1", text: "привіт" }).bind, { id: "1", title: "привіт", folder: "", text: "привіт", hotkey: "", enter: true });
   const keys = STARTER.map((b) => b.hotkey).filter(Boolean);
   assert.equal(new Set(keys).size, keys.length);
 });
@@ -198,4 +198,11 @@ test("sections keep the person's order, and a new one comes last", () => {
 test("an entry taken away lights no lamp", () => {
   const all = ["3", "2", "1"].map((version) => ({ version })), seen = (hidden, read) => hasFresh(visibleNews(hidden, all), read, all);
   assert.deepEqual([seen([], "3"), seen([], "2"), seen([], ""), seen(["3"], "3"), seen(["3"], "2"), seen(["3"], "1"), seen(["1", "2", "3"], "")], [false, true, true, false, false, true, false]);
+});
+
+test("only the categories a person made stay, and no bind is lost", () => {
+  const b = (folder, title, from) => ({ folder, title, ...(from ? { from } : {}) }), names = (l) => ownFolders(l).map((x) => x.folder);
+  assert.deepEqual(names([b("LSPD", "Кайданки"), b("Мої", "Щось"), b("Патруль", "А"), b("Рація", "Кайданки", 4)]), ["", "", "Патруль", "Рація"]);
+  assert.deepEqual(names([b("LSPD", "Кайданки"), b("LSPD", "Моє"), b("Загальні", "Рація")]), ["LSPD", "LSPD", ""]);
+  assert.ok(STARTER.every((x) => x.folder === ""));
 });

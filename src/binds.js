@@ -48,7 +48,7 @@ const text = (value, limit) => String(value ?? "").trim().slice(0, limit);
 /** Checks a bind from the form. `taken` maps hotkeys already used to what uses them. */
 export function cleanBind(input, taken = {}, chatKey = "") {
   const bind = {
-    id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder) || "Мої",
+    id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder),
     text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
   };
   if (!steps(bind.text).some((s) => s.say)) return { error: "Напишіть хоча б один рядок, який піде в чат." };
@@ -58,14 +58,23 @@ export function cleanBind(input, taken = {}, chatKey = "") {
   return { bind };
 }
 
+/** Up to 1.4.1 every new person got these categories, and "Мої" where none was written. */
+const GIVEN = { "LSPD": ["Представитися", "Кайданки", "Первинний обшук", "Зачитати права"], "Трафік-стоп": ["Перша вимога", "Друга вимога", "Третя вимога"], "Загальні": ["Рація", "Подякувати"] };
+/** Leaves only the categories a person made. One where they added something of their own stays whole, and no bind is lost. */
+export function ownFolders(binds) {
+  const given = (b) => b.folder === "Мої" || (!b.from && GIVEN[b.folder]?.includes(b.title));
+  const own = new Set(binds.filter((b) => !given(b)).map((b) => b.folder));
+  return binds.map((b) => own.has(b.folder) ? b : { ...b, folder: "" });
+}
+
 export const STARTER = [
-  { folder: "LSPD", title: "Представитися", hotkey: "Alt+1", text: "Вітаю, департамент поліції Лос-Сантоса, {ім'я}, жетон {жетон}.\n/me показує жетон і посвідчення\nПред'явіть, будь ласка, ваші документи." },
-  { folder: "LSPD", title: "Кайданки", hotkey: "Alt+2", text: "/me дістає кайданки й застібає їх на руках затриманої особи\n/do Кайданки застібнуті." },
-  { folder: "LSPD", title: "Первинний обшук", hotkey: "Alt+3", text: "/me одягає рукавички й проводить первинний обшук\n/do Триває обшук." },
-  { folder: "LSPD", title: "Зачитати права", hotkey: "Alt+4", text: "Вас затримано. Ви маєте право зберігати мовчання.\nУсе, що ви скажете, може бути використане проти вас у суді.\nВи маєте право на адвоката. Якщо його немає, вам нададуть державного.\nВи зрозуміли свої права?" },
-  { folder: "Трафік-стоп", title: "Перша вимога", hotkey: "Alt+5", text: "Водію, говорить поліція! Зупиніться на узбіччі та заглушіть двигун. Перша вимога!" },
-  { folder: "Трафік-стоп", title: "Друга вимога", hotkey: "Alt+6", text: "Водію, негайно зупиніться! Друга вимога. Інакше буде застосовано таран!" },
-  { folder: "Трафік-стоп", title: "Третя вимога", hotkey: "Alt+7", text: "Водію, негайно зупиніться! Третя й остання вимога. Інакше буде відкрито вогонь по колесах!" },
-  { folder: "Загальні", title: "Рація", hotkey: "", text: "/me натискає кнопку рації й передає повідомлення" },
-  { folder: "Загальні", title: "Подякувати", hotkey: "", text: "Дякую за співпрацю. Гарного дня!" },
+  { folder: "", title: "Представитися", hotkey: "Alt+1", text: "Вітаю, департамент поліції Лос-Сантоса, {ім'я}, жетон {жетон}.\n/me показує жетон і посвідчення\nПред'явіть, будь ласка, ваші документи." },
+  { folder: "", title: "Кайданки", hotkey: "Alt+2", text: "/me дістає кайданки й застібає їх на руках затриманої особи\n/do Кайданки застібнуті." },
+  { folder: "", title: "Первинний обшук", hotkey: "Alt+3", text: "/me одягає рукавички й проводить первинний обшук\n/do Триває обшук." },
+  { folder: "", title: "Зачитати права", hotkey: "Alt+4", text: "Вас затримано. Ви маєте право зберігати мовчання.\nУсе, що ви скажете, може бути використане проти вас у суді.\nВи маєте право на адвоката. Якщо його немає, вам нададуть державного.\nВи зрозуміли свої права?" },
+  { folder: "", title: "Перша вимога", hotkey: "Alt+5", text: "Водію, говорить поліція! Зупиніться на узбіччі та заглушіть двигун. Перша вимога!" },
+  { folder: "", title: "Друга вимога", hotkey: "Alt+6", text: "Водію, негайно зупиніться! Друга вимога. Інакше буде застосовано таран!" },
+  { folder: "", title: "Третя вимога", hotkey: "Alt+7", text: "Водію, негайно зупиніться! Третя й остання вимога. Інакше буде відкрито вогонь по колесах!" },
+  { folder: "", title: "Рація", hotkey: "", text: "/me натискає кнопку рації й передає повідомлення" },
+  { folder: "", title: "Подякувати", hotkey: "", text: "Дякую за співпрацю. Гарного дня!" },
 ];

@@ -5,7 +5,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FILE_LIMIT, fileName, fromFile, toFile } from "./bindfile.js";
-import { STARTER, cleanBind, missing, withoutRank } from "./binds.js";
+import { STARTER, cleanBind, missing, ownFolders, withoutRank } from "./binds.js";
 import { DEFAULTS, SITE } from "./config.js";
 import { NeedsPerson, createForum } from "./forum.js";
 import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
@@ -18,7 +18,7 @@ import { openStore } from "./store.js";
 import { startUpdates } from "./updates.js";
 import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
-const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
+const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 };
 const JSON_ONLY = [{ name: "Профіль біндів", extensions: ["json"] }];
 const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
@@ -32,10 +32,11 @@ async function start() {
     for (const b of p.binds ?? []) b.text = withoutRank(b.text, p.profile.rank ?? "") || b.text;
     delete p.profile.rank; store.save();
   }
+  for (const p of Object.values(store.data.people ?? {})) if (!p.ownFolders) { p.binds = ownFolders(p.binds ?? []); p.ownFolders = true; store.save(); }
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
-  const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || keyboard.found()) });
-  let user = store.data.session?.user ?? null, signing = null, win, tray, quitting = false, lastUse = Date.now();
+  const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
+  let user = store.data.session?.user ?? null, signing = null, win, lawsWin, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
   const lawState = { busy: false, problem: "", done: 0, total: 0 };
 
@@ -48,7 +49,7 @@ async function start() {
   /** This person's binds and profile. */
   function mine() {
     if (!user) throw new Error("not signed in");
-    return store.data.people[user.id] ??= { profile: { name: "", badge: "" }, binds: STARTER.map((b) => ({ enter: true, ...b, id: randomUUID() })), newsRead: "" };
+    return store.data.people[user.id] ??= { profile: { name: "", badge: "" }, binds: STARTER.map((b) => ({ enter: true, ...b, id: randomUUID() })), ownFolders: true, newsRead: "" };
   }
 
   // ---- What the tablet shows
@@ -57,39 +58,63 @@ async function start() {
     if (!user) return base;
     const me = mine();
     return {
-      ...base, binds: me.binds, profile: me.profile, running: sender.running(), failedKeys,
+      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
       news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       laws: { ...lawState, checkedAt: library.data.checkedAt, list: Laws.list(library.data) },
     };
   }
   let pushing;
-  function push() { clearTimeout(pushing); pushing = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send("state", snapshot()); }, 15); }
+  function push() { clearTimeout(pushing); pushing = setTimeout(() => { const now = snapshot(); for (const w of windows()) w.webContents.send("state", now); }, 15); }
+  const windows = () => [win, lawsWin].filter((w) => w && !w.isDestroyed());
   function note(text, kind = "info", go) { win?.webContents.send("note", { text, kind, go }); }
 
   // ---- The window
-  function createWindow(hidden) {
-    const place = store.data.place;
+  /** The place where a window stood, if a screen is still there. */
+  function placeOf(key) {
+    const place = store.data[key];
     const seen = place && screen.getAllDisplays().some(({ workArea: a }) => place.x > a.x - 400 && place.x < a.x + a.width - 200 && place.y >= a.y - 20 && place.y < a.y + a.height - 100);
-    win = new BrowserWindow({
-      ...scaled(), ...(seen ? place : {}), frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "Dodatok", hasShadow: false,
+    return seen ? place : {};
+  }
+  function makeWindow(size, key, title, hash) {
+    const w = new BrowserWindow({
+      ...scaled(size), ...placeOf(key), title, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, hasShadow: false,
       icon: join(ROOT, "build/icon.png"), webPreferences: { preload: join(ROOT, "src/preload.cjs"), contextIsolation: true, sandbox: true },
     });
+    w.setOpacity(settings.opacity);
+    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    w.webContents.on("will-navigate", (event) => event.preventDefault());
+    w.webContents.on("did-finish-load", () => { w.webContents.setZoomFactor(settings.size); push(); });
+    w.on("moved", () => { const [x, y] = w.getPosition(); store.data[key] = { x, y }; store.save(); });
+    w.on("focus", () => { lastUse = Date.now(); hotkeys(); });
+    w.on("blur", () => { lastUse = Date.now(); hotkeys(); });
+    w.loadFile(join(ROOT, "ui/index.html"), { hash });
+    return w;
+  }
+  function createWindow(hidden) {
+    win = makeWindow(SIZE, "place", "Dodatok", "");
     // Above a game in a borderless window, not only above ordinary windows.
     stayOnTop();
-    win.setOpacity(settings.opacity);
-    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    win.webContents.on("will-navigate", (event) => event.preventDefault());
-    win.webContents.on("did-finish-load", () => { win.webContents.setZoomFactor(settings.size); push(); });
-    win.on("moved", () => { const [x, y] = win.getPosition(); store.data.place = { x, y }; store.save(); });
     win.on("close", (event) => { if (!quitting) { event.preventDefault(); hide(); } });
-    win.on("focus", () => { lastUse = Date.now(); hotkeys(); });
-    win.on("blur", () => { lastUse = Date.now(); hotkeys(); });
     if (!hidden) win.once("ready-to-show", show);
-    win.loadFile(join(ROOT, "ui/index.html"));
   }
-  const scaled = () => ({ width: Math.round(SIZE.width * settings.size), height: Math.round(SIZE.height * settings.size) });
-  const resize = () => { win.setResizable(true); win.setSize(...Object.values(scaled())); win.setResizable(false); win.webContents.setZoomFactor(settings.size); };
+  const scaled = (size) => ({ width: Math.round(size.width * settings.size), height: Math.round(size.height * settings.size) });
+  function resize() {
+    for (const w of windows()) { w.setResizable(true); w.setSize(...Object.values(scaled(w === win ? SIZE : LAWS_SIZE))); w.setResizable(false); w.webContents.setZoomFactor(settings.size); }
+  }
+  const fade = () => { for (const w of windows()) w.setOpacity(settings.opacity); };
+
+  // ---- The laws alone, in a window above the game
+  function openLaws() {
+    const appear = () => { lawsWin.show(); lawsWin.setAlwaysOnTop(true, "screen-saver"); lawsWin.moveTop(); lawsWin.focus(); };
+    if (lawsWin && !lawsWin.isDestroyed()) return appear();
+    lawsWin = makeWindow(LAWS_SIZE, "lawsPlace", "Законодавча база", "laws");
+    lawsWin.once("ready-to-show", appear);
+    lawsWin.on("close", (event) => { if (!quitting && user) { event.preventDefault(); hideLaws(); } });
+  }
+  function hideLaws() { if (!lawsWin || lawsWin.isDestroyed()) return; const back = lawsWin.isFocused(); lawsWin.hide(); if (back) keyboard.focusGame(); }
+  const toggleLaws = () => lawsWin && !lawsWin.isDestroyed() && lawsWin.isVisible() ? hideLaws() : openLaws();
+
   function show() { win.show(); stayOnTop(); win.moveTop(); win.focus(); }
   function stayOnTop() { win.setAlwaysOnTop(settings.onTop, settings.onTop ? "screen-saver" : "normal"); }
   function pin() { settings.onTop = !settings.onTop; stayOnTop(); store.save(); trayMenu(); push(); }
@@ -111,6 +136,7 @@ async function start() {
   function hotkeys(again = false) {
     const wanted = {};
     if (settings.showKey) wanted[settings.showKey] = toggle;
+    if (user && settings.lawsKey && (inGame || windows().some((w) => w.isFocused()))) wanted[settings.lawsKey] = toggleLaws;
     if (user && settings.powerKey && (inGame || win?.isFocused())) wanted[settings.powerKey] = () => power();
     if (user && settings.on && inGame) for (const b of mine().binds) if (b.hotkey) wanted[b.hotkey] = () => fire(b.id);
     // While a new key is being chosen, the old ones must reach the form.
@@ -133,7 +159,7 @@ async function start() {
     if (watched.has(hotkey)) actions[hotkey]?.();
   }
   function takenKeys(except) {
-    const taken = { [settings.showKey]: "показати або приховати планшет", [settings.powerKey]: "увімкнути або вимкнути біндер" };
+    const taken = { [settings.showKey]: "показати або приховати планшет", [settings.powerKey]: "увімкнути або вимкнути біндер", [settings.lawsKey]: "відкрити закони в грі" };
     for (const b of mine().binds) if (b.hotkey && b.id !== except) taken[b.hotkey] = `«${b.title}»`;
     delete taken[""]; delete taken[except];
     return taken;
@@ -190,7 +216,7 @@ async function start() {
   const seal = (secret) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(secret).toString("base64") : "";
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
-  function leave() { sender.stop(); user = null; store.data.session = null; store.save(); hotkeys(); push(); }
+  function leave() { sender.stop(); user = null; lawsWin?.destroy(); lawsWin = null; store.data.session = null; store.save(); hotkeys(); push(); }
   function shut(reason) { leave(); note(`Адміністратор закрив вам доступ до Dodatok.${reason ? ` Причина: ${reason}` : ""}`, "error"); }
   async function confirmSession() {
     if (!user) return;
@@ -208,7 +234,8 @@ async function start() {
   // ---- What the tablet may ask for. Without a signed-in person only these work.
   const open = {
     state: () => snapshot(),
-    hide, pin,
+    hide, pin, hideLaws,
+    quit: () => app.quit(),
     async signIn() {
       signing?.abort();
       const secret = newSecret(), mineNow = signing = new AbortController();
@@ -254,7 +281,7 @@ async function start() {
       const text = toFile(mine().binds, folder);
       const { canceled, filePath } = await dialog.showSaveDialog(win, { title: "Зберегти профіль біндів", defaultPath: join(app.getPath("documents"), fileName(folder)), filters: JSON_ONLY });
       if (canceled || !filePath) return { canceled: true };
-      try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося зберегти файл. Оберіть іншу папку." }; }
+      try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: "Не вдалося зберегти файл. Оберіть інше місце." }; }
       return { name: basename(filePath) };
     },
     async bindsLoad() {
@@ -321,7 +348,7 @@ async function start() {
       else if (key === "order") { if (!Array.isArray(value) || value.length > 20 || !value.every((v) => typeof v === "string" && /^[a-z]{1,20}$/.test(v))) return; settings.order = value; }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: "Оберіть одну літеру." }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: `Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
-      else if (key === "showKey" || key === "powerKey") {
+      else if (["showKey", "powerKey", "lawsKey"].includes(key)) {
         if (!value && key === "showKey") return;
         const by = value && takenKeys(settings[key])[value];
         if (by) return { error: `Ця клавіша вже зайнята: ${by}.` };
@@ -329,7 +356,7 @@ async function start() {
       } else return;
       store.save(); hotkeys(true); trayMenu();
       if (key === "size") resize();
-      if (key === "opacity") win.setOpacity(settings.opacity);
+      if (key === "opacity") fade();
       push();
     },
     keepInterface(name) {
@@ -338,12 +365,12 @@ async function start() {
       store.save(); push();
       return { name: kept };
     },
-    useInterface(name) { if (useInterface(settings, name)) { store.save(); resize(); win.setOpacity(settings.opacity); push(); } },
+    useInterface(name) { if (useInterface(settings, name)) { store.save(); resize(); fade(); push(); } },
     dropInterface(name) { settings.saved = (settings.saved ?? []).filter((s) => s.name !== name); store.save(); push(); },
     plainInterface() {
       const { size, opacity, text, icons } = DEFAULTS;
       Object.assign(settings, PLAIN, { size, opacity, text, icons });
-      store.save(); resize(); win.setOpacity(opacity); push();
+      store.save(); resize(); fade(); push();
     },
     /** Remembers whichever program the person switches to in the next seconds. */
     async addGame() {
@@ -375,10 +402,11 @@ async function start() {
     openLaw(id) { const url = library.data.topics[id]?.url; if (url?.startsWith("https://")) shell.openExternal(url); },
     update: () => updates.install(),
     checkUpdate: () => updates.check(),
-    quit: () => app.quit(),
+    /** Where the person is: the section, the category, the open law, a half-written bind. The next start begins there. */
+    view(which, what) { if (!["main", "laws"].includes(which) || JSON.stringify(what ?? null).length > 20_000) return; const me = mine(); me.view = { ...me.view, [which]: what }; store.save(); },
   };
   ipcMain.handle("call", async (event, name, ...args) => {
-    if (event.sender !== win.webContents) return;
+    if (!windows().some((w) => w.webContents === event.sender)) return;
     lastUse = Date.now();
     if (Object.hasOwn(open, name)) return open[name](...args);
     if (user && Object.hasOwn(closed, name)) return closed[name](...args);

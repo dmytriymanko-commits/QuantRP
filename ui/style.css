@@ -158,15 +158,20 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 
 /* ---- The idea button, by the clock in every look */
 .idea { display: inline-flex; align-items: center; gap: .35rem; height: 30px; padding: 0 .7rem 0 .5rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; }
-.idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; color: var(--pen); filter: drop-shadow(0 0 3px var(--pen)); animation: loose 7s step-end infinite; }
+.idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; color: var(--lamp); filter: drop-shadow(0 0 3px var(--lamp)); animation: loose 7s step-end infinite; }
 /* Only the outline of the bulb, like one with a loose contact: it burns, stutters, goes out and catches again. Never over three flashes a second. */
 @keyframes loose {
-  0%, 9%, 16%, 49%, 58%, 82%, 91% { opacity: 1; filter: drop-shadow(0 0 3px var(--pen)); }
+  0%, 9%, 16%, 49%, 58%, 82%, 91% { opacity: 1; filter: drop-shadow(0 0 3px var(--lamp)); }
   6%, 13%, 55%, 88% { opacity: .3; filter: none; }
   46%, 79% { opacity: .55; filter: none; }
   62% { opacity: .15; filter: none; }
-  75% { opacity: .7; filter: drop-shadow(0 0 1px var(--pen)); }
+  75% { opacity: .7; filter: drop-shadow(0 0 1px var(--lamp)); }
 }
+
+/* ---- The laws alone, above the game, and the button that closes the program */
+.shell.alone { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } [data-alone] .laws { grid-template-columns: 250px minmax(0, 1fr); }
+.ingame { display: grid; gap: 4px; padding: 10px 4px 2px 12px; font-size: .82rem; color: var(--soft); } .ingame .rowed { gap: 8px; } .ingame .capture { min-width: 0; flex: 1; min-height: 34px; font-size: .82rem; color: var(--ink); }
+.exit.sure { width: auto; padding: 0 .8rem; border-radius: calc(99px * var(--pill)); background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); font-size: .84rem; font-weight: 600; }
 
 /* ---- A section of the menu that the mouse holds */
 .nav button { touch-action: none; user-select: none; } .nav[data-sorting] button { transition: transform .16s; } .nav[data-sorting] .held { z-index: 1; transition: none; cursor: grabbing; background: var(--solid); color: var(--ink); box-shadow: 0 6px 16px rgb(0 0 0 / .35); }

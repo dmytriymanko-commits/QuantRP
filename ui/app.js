@@ -2,6 +2,8 @@ import { inOrder, moved, sortable } from "./order.js";
 import { CORNERS, FONTS, LISTS, LOOKS, NAVS, PENS, WALLS, inkOn, isWorn, lookOf, penOn } from "./looks.js";
 import { hits, snippet, wordsOf } from "./find.js";
 const { call, onState, onNote } = window.binder;
+/** The window above the game shows only the laws. */
+const ALONE = location.hash === "#laws";
 
 /** h("p.hint", {onclick}, "text", child): text is always text, never markup. */
 function h(tag, props, ...children) {
@@ -42,6 +44,25 @@ const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new
 
 let state = await call("state");
 const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: "binder" };
+// Where the person is, saved as they go: closing the program at any moment loses nothing.
+let kept, keeping;
+function keep(now) {
+  if (!state.user) return;
+  const view = ALONE ? { law: at.law, query: at.query } : { page: at.page === "news" ? "binder" : at.page, folder: at.folder, tab: at.tab, law: at.law, query: at.query, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
+  if (text === kept) return;
+  clearTimeout(keeping);
+  const save = () => { kept = text; return call("view", ALONE ? "laws" : "main", view); };
+  if (now) return save(); keeping = setTimeout(save, 200);
+}
+async function restore() {
+  const v = state.view?.[ALONE ? "laws" : "main"];
+  if (ALONE) at.page = "laws";
+  if (!v) return;
+  for (const k of ALONE ? ["query"] : ["folder", "tab", "query", "edit", "idea", "before"]) if (v[k] !== undefined) at[k] = v[k];
+  if (!ALONE && Object.hasOwn(PAGES, v.page)) at.page = v.page;
+  if (at.query) found = await call("searchLaws", at.query);
+  if (v.law && state.laws.list.some((l) => l.id === v.law)) { at.law = v.law; lawText = await call("law", v.law); }
+}
 /** Runs a request and shows what went wrong. True when it went well. */
 async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
 
@@ -120,10 +141,22 @@ function sidebar() {
   return side = h("aside.side", brand(), menu, whatsNew(fresh),
     h("button.me", { onclick: () => open("profile"), "aria-current": at.page === "profile" && "page", title: "Профіль", "aria-label": `Профіль: ${state.user.name}` }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`)), state.user.ideas > 0 && h("span.count", { title: "Нові ідеї" }, String(state.user.ideas))));
 }
+let closing = 0;
+/** Closes the program itself. The first press asks, because beside it stands the button that only hides the tablet. */
+async function exit() {
+  if (closing) { await keep(true); return call("quit"); }
+  closing = setTimeout(() => { closing = 0; bar(); }, 4000); bar();
+  $("tools").querySelector(".exit").focus({ focusVisible: false });
+}
 function bar() {
   $("clock").textContent = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
   const [dot, text] = !state.user ? ["", "Вхід не виконано"] : state.running ? ["on", "Надсилаю в чат"] : state.game.found ? ["on", "Гру знайдено"] : ["wait", "Чекаю на гру"];
   $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
+  if (ALONE) {
+    $("status").replaceChildren(); $("idea").hidden = true;
+    $("tools").replaceChildren(h("button.tool", { onclick: () => call("hideLaws"), title: `Закрити (${["Esc", state.settings.lawsKey && keysOf(state.settings.lawsKey).join(" + ")].filter(Boolean).join(" або ")})`, "aria-label": "Закрити вікно законів" }, icon("cross")));
+    return;
+  }
   const on = state.settings.on;
   $("idea").hidden = !state.user; at.page === "idea" ? $("idea").setAttribute("aria-current", "page") : $("idea").removeAttribute("aria-current");
   $("tools").replaceChildren(...[
@@ -131,6 +164,7 @@ function bar() {
     state.user && h("button.tool", { onclick: () => open("settings"), "aria-current": at.page === "settings" && "page", title: "Налаштування", "aria-label": "Налаштування" }, icon("gear")),
     h("button.tool.pin", { onclick: () => call("pin"), "aria-pressed": String(state.settings.onTop), title: state.settings.onTop ? "Поверх інших вікон: увімкнено" : "Поверх інших вікон: вимкнено", "aria-label": "Поверх інших вікон" }, icon("pin")),
     h("button.tool", { onclick: () => call("hide"), title: `Приховати (${state.settings.showKey})`, "aria-label": "Приховати планшет" }, icon("hide")),
+    h(`button.tool.exit${closing ? ".sure" : ""}`, { onclick: exit, title: "Закрити програму", "aria-label": closing ? "Точно закрити програму?" : "Закрити програму" }, closing ? "Закрити?" : icon("cross")),
   ].filter(Boolean));
 }
 
@@ -146,7 +180,7 @@ function gate() {
 
 // ---- Binder
 function binderPage() {
-  const folders = [...new Set(state.binds.map((b) => b.folder))];
+  const folders = [...new Set(state.binds.map((b) => b.folder))].filter(Boolean);
   if (at.folder && !folders.includes(at.folder)) at.folder = "";
   const shown = state.binds.filter((b) => !at.folder || b.folder === at.folder);
   const tab = (name, label) => h("button", { "aria-pressed": String(at.folder === name), onclick: () => { at.folder = name; render(true); } }, label);
@@ -155,17 +189,17 @@ function binderPage() {
     const li = h("li.bind", h("h2", b.title), h("p", b.text.split("\n").map((l) => l.trim()).filter(Boolean).join("  ")),
       h("div.foot", h("div.keys", bad ? { title: "Цю клавішу зайняла інша програма. Оберіть іншу." } : {}, b.hotkey ? keysOf(b.hotkey).map((k) => h(`kbd.key${bad ? ".bad" : ""}`, k)) : h("span.key.none", "Без клавіші")),
         h("div.acts", h("button.tool", { onclick: () => ask("fire", b.id), title: live ? "Зупинити" : "Надіслати в гру", "aria-label": `${live ? "Зупинити" : "Надіслати в гру"}: ${b.title}` }, icon(live ? "stop" : "play")),
-          h("button.tool", { onclick: () => { at.edit = b; render(true); }, title: "Змінити", "aria-label": `Змінити: ${b.title}` }, icon("edit")))));
+          h("button.tool", { onclick: () => { at.edit = { ...b }; render(true); }, title: "Змінити", "aria-label": `Змінити: ${b.title}` }, icon("edit")))));
     li.classList.toggle("live", live);
     return li;
   };
   return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", "Біндер"), h("div.rowed.push", h("button.shop", { onclick: openShop, title: "Готові профілі від інших гравців" }, icon("cart"), "Магазин"),
       h("button.shop", { onclick: loadFile, title: "Додати бінди з файлу .json" }, icon("down"), "З файлу"),
-      h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? `Зберегти папку «${at.folder}» у файл .json` : "Зберегти всі бінди у файл .json" }, icon("up"), "У файл"),
+      h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? `Зберегти категорію «${at.folder}» у файл .json` : "Зберегти всі бінди у файл .json" }, icon("up"), "У файл"),
       h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), "Новий бінд"))),
     !state.settings.on && h("div.alert", h("p", "Біндер вимкнено, клавіші в грі не діють."), h("button.btn", { onclick: () => call("power") }, "Увімкнути")),
     state.game.needsAdmin && h("div.alert", h("p", "Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст."), h("button.btn", { onclick: () => call("asAdmin") }, "Перезапустити біндер так само")),
-    folders.length > 1 && h("div.tabs", tab("", "Усі"), folders.map((f) => tab(f, f))),
+    h("div.tabs", tab("", "Усі"), folders.map((f) => tab(f, f))),
     shown.length ? h("ul.binds.scroll", shown.map(row)) : h("div.empty", h("p", "Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням.")));
 }
 
@@ -211,7 +245,7 @@ function shopPage() {
       const r = await call("shopInstall", s.id);
       if (r?.error) return say(r.error, "error");
       state = await call("state");
-      say(`Додано ${plural(r.added, "бінд", "бінди", "біндів")} у папку «${r.folder}».${r.lost ? ` Без клавіші: ${r.lost}, бо її вже зайнято.` : ""}`);
+      say(`Додано ${plural(r.added, "бінд", "бінди", "біндів")} у категорію «${r.folder}».${r.lost ? ` Без клавіші: ${r.lost}, бо її вже зайнято.` : ""}`);
       at.shop = null; at.folder = r.folder; render(true);
     };
     return h("section.page", head(s.title, have ? sure("Встановити ще раз", "Замінити ваші зміни?", get) : h("button.btn", { onclick: get }, "Встановити")),
@@ -244,7 +278,7 @@ function shareForm(d, head, back) {
     say(d.id ? "Профіль оновлено." : "Профіль у магазині. Його вже бачать усі."); at.shop = { faction: faction.value }; openShop();
   } },
     h("div.two", h("label", "Фракція", faction), h("label", "Назва профілю", title)), h("label", "Опис", about),
-    h("div.field", "Які папки викласти", folders.length ? folders.map((f, i) => h("label.check", boxes[i], h("span", f, " ", h("span.hint", plural(state.binds.filter((b) => b.folder === f).length, "бінд", "бінди", "біндів"))))) : h("p.hint", "У вас ще немає біндів.")),
+    h("div.field", "Які категорії викласти", folders.length ? folders.map((f, i) => h("label.check", boxes[i], h("span", f || "Без категорії", " ", h("span.hint", plural(state.binds.filter((b) => b.folder === f).length, "бінд", "бінди", "біндів"))))) : h("p.hint", "У вас ще немає біндів.")),
     h("p.hint", "Усі побачать тексти, клавіші та ваше ім'я на сайті. Дані з «Профілю» (ім'я в грі й жетон) не викладаються: замість {ім'я} кожен побачить своє."),
     h("div.rowed", h("button.btn", d.id ? "Оновити" : "Викласти"), h("button.btn.second", { type: "button", onclick: back }, "Скасувати"))));
 }
@@ -281,17 +315,19 @@ function capture(value, except, onpick, { clear = true, everywhere = false } = {
 function editPage() {
   const b = at.edit, close = () => { capturing?.(); at.edit = null; render(true); };
   let hotkey = b.hotkey ?? "";
-  const title = h("input", { value: b.title ?? "", maxlength: "60", placeholder: "Кайданки" }), folder = h("input", { value: b.folder ?? "", maxlength: "30", list: "folders", placeholder: "Мої" });
+  const title = h("input", { value: b.title ?? "", maxlength: "60", placeholder: "Кайданки" }), folder = h("input", { value: b.folder ?? "", maxlength: "30", list: "folders", placeholder: "Стане вкладкою біля «Усі»" });
   const text = h("textarea", { maxlength: "4000", spellcheck: "false", placeholder: "/me дістає кайданки\n[пауза 2]\n/do Кайданки застібнуті." }); text.value = b.text ?? "";
   const enter = h("input", { type: "checkbox" }); enter.checked = b.enter !== false;
-  const add = (s) => () => { text.setRangeText(s, text.selectionStart, text.selectionEnd, "end"); text.focus(); };
+  const add = (s) => () => { text.setRangeText(s, text.selectionStart, text.selectionEnd, "end"); text.focus(); text.dispatchEvent(new Event("input", { bubbles: true })); };
   const remove = h("button.btn.danger.push", { type: "button", onclick: async () => { if (!remove.dataset.sure) { remove.dataset.sure = "1"; remove.textContent = "Точно видалити?"; setTimeout(() => { delete remove.dataset.sure; remove.textContent = "Видалити"; }, 4000); return; } await call("deleteBind", b.id); close(); } }, "Видалити");
-  return h("section.page", h("div.head", h("h1", b.id ? "Змінити бінд" : "Новий бінд")), h("form.form.scroll", { onsubmit: async (e) => {
-    e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, text: text.value, hotkey, enter: enter.checked })) close();
+  return h("section.page", h("div.head", h("h1", b.id ? "Змінити бінд" : "Новий бінд")), h("form.form.scroll", { oninput: () => { Object.assign(b, { title: title.value, folder: folder.value, text: text.value, enter: enter.checked }); keep(); }, onsubmit: async (e) => {
+    e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, text: text.value, hotkey, enter: enter.checked })) {
+      state = await call("state"); if (at.folder) at.folder = folder.value.trim(); close();
+    }
   } },
-    h("div.two", h("label", "Назва", title), h("label", "Папка", folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].map((f) => h("option", { value: f }))))),
+    h("div.two", h("label", "Назва", title), h("label", "Категорія", folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].filter(Boolean).map((f) => h("option", { value: f }))))),
     h("label", "Що надіслати в чат", text), h("div.rowed", h("span.hint", "Кожен рядок окреме повідомлення. Вставити:"), h("div.chips", ["{ім'я}", "{жетон}", "{час}", "{дата}"].map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add("\n[пауза 2]\n") }, "[пауза 2]"))),
-    h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = k; }), h("p.hint", "Будь-яка кнопка клавіатури чи миші або дві разом. Поки ви пишете в чаті гри, такі бінди мовчать. Кнопку, якою ви керуєте в грі, краще не брати: гра її теж побачить.")),
+    h("div.field", "Клавіша", capture(hotkey, b.id ?? "", (k) => { hotkey = b.hotkey = k; keep(); }), h("p.hint", "Будь-яка кнопка клавіатури чи миші або дві разом. Поки ви пишете в чаті гри, такі бінди мовчать. Кнопку, якою ви керуєте в грі, краще не брати: гра її теж побачить.")),
     h("label.check", enter, "Надсилати одразу. Без позначки текст лишиться в чаті, і Enter натиснете ви"),
     h("div.rowed", h("button.btn", "Зберегти"), h("button.btn.second", { type: "button", onclick: close }, "Скасувати"), b.id && remove)));
 }
@@ -321,7 +357,7 @@ function lawsPage() {
     const q = at.query = input.value; at.hit = -1;
     const r = await call("searchLaws", q);
     if (q !== at.query) return;
-    found = r; fillList(); seek(0);
+    found = r; fillList(); seek(0); keep();
   });
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !found.total) return;
@@ -330,7 +366,8 @@ function lawsPage() {
   });
   fillList();
   const sync = L.busy ? (L.total ? `Перевіряю: ${L.done} з ${L.total}` : "Перевіряю форум") : L.checkedAt ? `Звірено ${when.format(L.checkedAt)}` : "Ще не звірено";
-  return h("section.laws", h("div.index", input, total, items, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: "Звірити з форумом зараз", "aria-label": "Звірити з форумом зараз" }, icon("refresh")))), reader(L));
+  const inGame = !ALONE && h("div.ingame", h("span", "Відкривати в грі"), capture(state.settings.lawsKey, state.settings.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true }));
+  return h("section.laws", h("div.index", input, total, items, inGame, h("div.sync", h("span", sync), h("button.tool", { onclick: () => call("checkLaws"), disabled: L.busy, title: "Звірити з форумом зараз", "aria-label": "Звірити з форумом зараз" }, icon("refresh")))), reader(L));
 }
 /** The ranges of the open text where the search hits, paragraph by paragraph. Removed words do not count. */
 function hitRanges(text, words) {
@@ -392,7 +429,8 @@ function profilePage() {
 }
 function myProfile() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
-  return h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
+  let later; const save = (e) => { const data = Object.fromEntries(new FormData(e.currentTarget)); clearTimeout(later); later = setTimeout(() => call("saveProfile", data), 200); };
+  return h("form.form.scroll", { oninput: save, onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
     h("p.hint", "Ці дані підставляються в бінди замість {ім'я} та {жетон}."), h("div.two", field("name", "Ім'я в грі", "Іван Коваль"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
     h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", `Після виходу бінди залишаться на цьому комп'ютері.${state.user.admin ? "" : " Адміністратор бачить ваше ім'я, версію програми й час користування."}`)), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти")));
 }
@@ -440,7 +478,7 @@ function blockedTab() {
 // ---- Ideas for the administrator
 function ideaPage() {
   const text = h("textarea", { rows: "7", maxlength: "1000", required: true, placeholder: "Чого бракує в Dodatok або що зробити зручнішим?" }), go = h("button.btn", "Надіслати"); text.value = at.idea;
-  text.addEventListener("input", () => { at.idea = text.value; });
+  text.addEventListener("input", () => { at.idea = text.value; keep(); });
   return h("section.page", h("div.head", h("h1", "Поділитись ідеєю")), h("form.form.scroll", { onsubmit: async (e) => {
     e.preventDefault(); go.disabled = true;
     const sent = await ask("idea", text.value); go.disabled = false;
@@ -450,12 +488,12 @@ function ideaPage() {
 /** What a person changed on top of the look. The wallpaper decides the colour of the text, so it is always readable. */
 function dress(s) {
   const look = lookOf(s.look), root = document.documentElement, own = {}, from = (name) => getComputedStyle(root).getPropertyValue(name).trim();
-  Object.assign(root.dataset, { look: look.id, nav: state.user ? s.nav || look.nav : "", binds: s.binds || look.binds });
-  for (const k of ["--wall", "--ink", "--scheme", "--pen", "--on-pen", "--good", "--bad", "--mark", "--on-mark", "--law-name", "--metal", "--font", "--head", "--big", "--r", "--pill"]) root.style.removeProperty(k);
+  Object.assign(root.dataset, { look: look.id, nav: state.user && !ALONE ? s.nav || look.nav : "", binds: s.binds || look.binds });
+  for (const k of ["--wall", "--ink", "--scheme", "--pen", "--on-pen", "--good", "--bad", "--lamp", "--mark", "--on-mark", "--law-name", "--metal", "--font", "--head", "--big", "--r", "--pill"]) root.style.removeProperty(k);
   root.style.setProperty("--text", s.text); root.style.setProperty("--icons", s.icons);
   if (s.wall || s.pen) {
     const wall = s.wall || from("--wall"), ink = s.wall ? inkOn(wall) : "", pen = penOn(s.pen || from("--pen"), wall);
-    if (ink) { const dark = ink === "#f6f7f9"; Object.assign(own, { "--wall": wall, "--ink": ink, "--scheme": dark ? "dark" : "light", "--good": dark ? "#4cd08a" : "#1a8a4a", "--bad": dark ? "#ff8f88" : "#b92c25", "--metal": `color-mix(in srgb, ${ink} 22%, ${wall})` }); }
+    if (ink) { const dark = ink === "#f6f7f9"; Object.assign(own, { "--wall": wall, "--ink": ink, "--scheme": dark ? "dark" : "light", "--good": dark ? "#4cd08a" : "#1a8a4a", "--bad": dark ? "#ff8f88" : "#b92c25", "--lamp": dark ? "#ffd23f" : "#a06a00", "--metal": `color-mix(in srgb, ${ink} 22%, ${wall})` }); }
     Object.assign(own, { "--pen": pen, "--on-pen": inkOn(pen), "--mark": `color-mix(in srgb, ${pen} 32%, transparent)`, "--on-mark": ink || "var(--ink)", "--law-name": `color-mix(in srgb, ${pen} 58%, var(--ink))` });
   }
   if (s.font) Object.assign(own, { "--font": `${FONTS[s.font]}, sans-serif`, "--head": `${FONTS[s.font]}, sans-serif`, "--big": 1 });
@@ -511,6 +549,7 @@ function settingsPage() {
   const tab = (id, name) => h("button", { type: "button", "aria-pressed": String(at.tab === id), onclick: () => { at.tab = id; render(true); } }, name);
   return h("section.page", h("div.head", h("h1", "Налаштування")), h("div.tabs", tab("interface", "Інтерфейс"), tab("game", "Клавіші та гра")), h("div.form.scroll", at.tab === "interface" ? interfaceTab() : [
     row("Показати або приховати планшет", null, capture(s.showKey, s.showKey, (k) => ask("set", "showKey", k), { clear: false, everywhere: true })), row("Увімкнути або вимкнути біндер", "Діє в грі та коли планшет відкрито.", capture(s.powerKey, s.powerKey, (k) => ask("set", "powerKey", k), { everywhere: true })),
+    row("Відкрити закони в грі", "Окреме вікно поверх гри, лише для читання законів.", capture(s.lawsKey, s.lawsKey, (k) => ask("set", "lawsKey", k), { everywhere: true })),
     row("Клавіша чату в грі", null, chat), row("Як вводити текст", "Якщо в чаті бракує літер, спробуйте інший спосіб.", mode),
     row("Пауза після відкриття чату", "Збільште, якщо зникає початок фрази.", range("openDelay", 50, 1000, 50, seconds)), row("Пауза між повідомленнями", "Замала пауза схожа на флуд у чаті.", range("lineDelay", 300, 5000, 100, seconds)),
     row("Сповіщати Windows про зміни в законах", null, notify),
@@ -537,30 +576,37 @@ const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version
 let drawn;
 function render(force) {
   dress(state.settings);
-  bar();
+  bar(); keep();
   if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
   if (at.page === "news" && state.newsFresh) unread = state.news[0].version; else if (at.page !== "news") unread = "";
   const key = at.page + JSON.stringify(NEEDS[at.page]());
-  const shell = document.querySelector(".shell"), s = sidebar();
-  if (!force && key === drawn && shell) { if (shell.firstChild !== s) shell.firstChild.replaceWith(s); return; }
+  const shell = document.querySelector(".shell"), s = ALONE ? null : sidebar();
+  if (!force && key === drawn && shell) { if (s && shell.firstChild !== s) shell.firstChild.replaceWith(s); return; }
   drawn = key;
   if (capturing && !force) return;
   const same = !force && shell, places = same ? [...document.querySelectorAll(".scroll")].map((e) => e.scrollTop) : [];
   const typing = same && document.activeElement?.type === "search" ? document.activeElement.selectionStart : -1;
   const page = PAGES[at.page]();
-  if (shell) { if (shell.firstChild !== s) shell.firstChild.replaceWith(s); shell.lastChild.replaceWith(page); } else $("view").replaceChildren(h("div.shell", s, page));
+  if (shell) { if (s && shell.firstChild !== s) shell.firstChild.replaceWith(s); shell.lastChild.replaceWith(page); } else $("view").replaceChildren(h(ALONE ? "div.shell.alone" : "div.shell", s, page));
   document.querySelectorAll(".scroll").forEach((e, i) => { if (places[i]) e.scrollTop = places[i]; });
   if (typing >= 0) { const i = document.querySelector("input[type=search]"); i?.focus(); i?.setSelectionRange(typing, typing); }
 }
 
 onState(async (next) => {
   // Whoever comes for the first time begins by choosing a look.
-  if (!state.user && next.user) { at.page = next.settings.look ? "binder" : "settings"; at.tab = "interface"; sideKey = null; }
+  const came = !state.user && next.user;
+  if (came) { at.page = next.settings.look ? "binder" : "settings"; at.tab = "interface"; sideKey = null; }
   state = next;
+  if (came) await restore();
   // The open law may have changed on the forum while it is on the screen.
   if (state.user && lawText && state.laws.list.find((l) => l.id === lawText.id)?.changedAt !== lawText.changedAt) lawText = await call("law", lawText.id);
   render();
 });
 onNote(({ text, kind, go, open: now }) => now ? follow(go) : say(text, kind, go));
 setInterval(bar, 10_000);
+if (ALONE) {
+  document.title = "Законодавча база"; document.documentElement.dataset.alone = "";
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.target.value) call("hideLaws"); });
+}
+if (state.user) await restore();
 render(true);
