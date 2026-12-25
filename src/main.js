@@ -16,7 +16,7 @@ import { startUpdates } from "./updates.js";
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
 const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
-app.setAppUserModelId("ua.lilbeagle.quantbinder");
+app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
 async function start() {
@@ -60,7 +60,7 @@ async function start() {
     const place = store.data.place;
     const seen = place && screen.getAllDisplays().some(({ workArea: a }) => place.x > a.x - 400 && place.x < a.x + a.width - 200 && place.y >= a.y - 20 && place.y < a.y + a.height - 100);
     win = new BrowserWindow({
-      ...scaled(), ...(seen ? place : {}), frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "Quant Binder", hasShadow: false,
+      ...scaled(), ...(seen ? place : {}), frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "Dodatok", hasShadow: false,
       icon: join(ROOT, "build/icon.png"), webPreferences: { preload: join(ROOT, "src/preload.cjs"), contextIsolation: true, sandbox: true },
     });
     // Above a game in a borderless window, not only above ordinary windows.
@@ -287,7 +287,7 @@ async function start() {
   });
   const hidden = store.data.hiddenOnce; delete store.data.hiddenOnce;
   tray = new Tray(nativeImage.createFromPath(join(ROOT, "build/icon.png")).resize({ width: 32, height: 32 }));
-  tray.setToolTip("Quant Binder"); tray.on("click", toggle); trayMenu();
+  tray.setToolTip("Dodatok"); tray.on("click", toggle); trayMenu();
   createWindow(hidden);
   app.on("second-instance", show);
   app.on("before-quit", () => { quitting = true; });

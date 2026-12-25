@@ -46,8 +46,8 @@ svg.i { width: 1.3rem; height: 1.3rem; flex: none; fill: none; stroke: currentCo
 .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; height: 100%; }
 .side, .page, .index, .reader { border: 1px solid var(--edge); border-radius: calc(22px * var(--r)); background: var(--panel); box-shadow: var(--glow); }
 .side { display: flex; flex-direction: column; padding: 6px 10px 10px; }
-.brand { display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; font: 700 1.02rem/1.15 Comfortaa, var(--font); cursor: pointer; }
-.brand img { width: 132px; height: auto; mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(transparent, #000 14% 91%, transparent); mask-composite: intersect; }
+.brand { display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; font: 400 1.12rem/1.15 Unbounded, var(--font); cursor: pointer; }
+.logo { width: 68px; height: 68px; margin: 8px 0 10px; fill: var(--pen); }
 /* The signature from the family's site: a neon tube whose colours run along the letters. */
 .brand small {
   width: fit-content; padding: .3em .5em; margin: .1rem auto -.2rem; font: 400 .72rem/1.5 "Homemade Apple", cursive; white-space: nowrap; rotate: -3deg; color: transparent;
@@ -130,7 +130,7 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .blank { display: grid; place-content: center; justify-items: start; gap: 10px; height: 100%; padding: 30px; max-width: 54ch; margin: auto; }
 
 .news li { padding: 16px 18px; margin-bottom: 10px; border-radius: calc(18px * var(--r)); background: var(--tile); } .news p { max-width: 66ch; margin: .2rem 0 .4rem; } .news small { color: var(--soft); font-size: .85rem; } .news .count { margin-left: .6rem; }
-.gate { display: grid; grid-template-columns: 1fr 1.15fr; align-items: center; gap: 40px; height: 100%; padding: 10px 56px 40px; } .gate .brand img { width: 320px; } .gate .brand { font-size: 1.6rem; cursor: default; } .gate .brand small { font-size: 1.05rem; } .gate > div:not(.brand) { display: grid; gap: 16px; justify-items: start; } .gate h1 { font-size: 2.1rem; }
+.gate { display: grid; grid-template-columns: 1fr 1.15fr; align-items: center; gap: 40px; height: 100%; padding: 10px 56px 40px; } .gate .logo { width: 190px; height: 190px; margin-bottom: 26px; } .gate .brand { font-size: 1.6rem; cursor: default; } .gate .brand small { font-size: 1.05rem; } .gate > div:not(.brand) { display: grid; gap: 16px; justify-items: start; } .gate h1 { font-size: 2.1rem; }
 .how { display: grid; gap: .6rem; padding-left: 1.4rem; list-style: decimal; } .how li::marker { color: var(--pen); font-weight: 600; } .code { display: block; margin-top: .3rem; font-size: 2rem; line-height: 1.2; letter-spacing: .14em; }
 
 .notes { position: absolute; right: 26px; top: 58px; z-index: 5; display: grid; gap: 8px; width: 350px; }
@@ -143,11 +143,11 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 .bar > :first-child { display: flex; align-items: center; gap: 1rem; }
 .sign { display: none; } :is([data-nav=dock], [data-nav=rail]) .sign { display: block; padding: 0; margin: 0; -webkit-app-region: no-drag; } .sign small { margin: 0; }
 [data-nav=rail] .shell { grid-template-columns: 72px minmax(0, 1fr); } [data-nav=rail] .side { align-items: center; padding: 10px 6px; }
-:is([data-nav=dock], [data-nav=rail]) .side .brand :is(span, small) { display: none; } [data-nav=rail] .side .brand img { width: 62px; }
+:is([data-nav=dock], [data-nav=rail]) .side .brand :is(span, small) { display: none; } [data-nav=rail] .side .logo { width: 38px; height: 38px; margin: 8px 0 12px; }
 [data-nav=rail] .nav { gap: 6px; } [data-nav=rail] .nav button { position: relative; justify-content: center; width: 48px; height: 48px; padding: 0; } :is([data-nav=rail], [data-nav=dock]) .nav button > span:first-of-type { display: none; }
 [data-nav=rail] .nav .count { position: absolute; top: -3px; right: -5px; margin: 0; } [data-nav=rail] .whats-new { flex-direction: column; gap: .2rem; } [data-nav=rail] .whats-new svg { width: 58px; } [data-nav=rail] .me { width: auto; } :is([data-nav=dock], [data-nav=rail]) .me > span:last-child:not(.face) { display: none; }
 [data-nav=dock] .shell { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 10px; } [data-nav=dock] .side { order: 2; flex-direction: row; align-items: center; gap: 10px; justify-self: center; padding: 6px 12px; border-radius: calc(26px * var(--r)); }
-[data-nav=dock] .side .brand img { width: 50px; } [data-nav=dock] .nav { display: flex; gap: 6px; margin: 0; } [data-nav=dock] .nav button { position: relative; justify-content: center; width: 50px; height: 50px; padding: 0; border-radius: calc(16px * var(--r)); } [data-nav=dock] .nav svg { width: 1.5rem; height: 1.5rem; } [data-nav=dock] .nav button[aria-current] > span:first-of-type { display: inline; } [data-nav=dock] .nav button[aria-current] { width: auto; padding: 0 1.1rem; }
+[data-nav=dock] .side .logo { width: 34px; height: 34px; margin: 0 4px; } [data-nav=dock] .nav { display: flex; gap: 6px; margin: 0; } [data-nav=dock] .nav button { position: relative; justify-content: center; width: 50px; height: 50px; padding: 0; border-radius: calc(16px * var(--r)); } [data-nav=dock] .nav svg { width: 1.5rem; height: 1.5rem; } [data-nav=dock] .nav button[aria-current] > span:first-of-type { display: inline; } [data-nav=dock] .nav button[aria-current] { width: auto; padding: 0 1.1rem; }
 [data-nav=dock] .nav .count { position: absolute; top: -4px; right: -4px; margin: 0; } [data-nav=dock] .whats-new { margin: 0 4px; } [data-nav=dock] .me { width: auto; padding: 0; }
 [data-binds=small] .binds { grid-template-columns: repeat(3, 1fr); } [data-binds=small] .bind { min-height: 124px; padding: 12px 10px 8px 14px; }
 [data-binds=rows] .binds { grid-template-columns: 1fr; gap: 6px; } [data-binds=rows] .bind { grid-template: auto auto / minmax(0, 1fr) auto; min-height: 0; gap: 0 16px; padding: 10px 10px 10px 16px; } [data-binds=rows] .bind p { -webkit-line-clamp: 1; } [data-binds=rows] .foot { grid-area: 1 / 2 / 3 / 3; gap: 14px; }

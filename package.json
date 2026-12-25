@@ -1,7 +1,7 @@
 {
-  "name": "quant-binder",
-  "productName": "Quant Binder",
-  "version": "1.0.1",
+  "name": "dodatok",
+  "productName": "Dodatok",
+  "version": "1.0.2",
   "description": "Біндер-планшет для Quant RP by Lil Beagle",
   "author": "Lil Beagle",
   "private": true,
@@ -26,8 +26,8 @@
     "url": "https://github.com/dmytriymanko-commits/QuantRP.git"
   },
   "build": {
-    "appId": "ua.lilbeagle.quantbinder",
-    "productName": "Quant Binder",
+    "appId": "ua.lilbeagle.dodatok",
+    "productName": "Dodatok",
     "files": [
       "src/**",
       "ui/**",
@@ -51,7 +51,7 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "artifactName": "Quant-Binder-Setup-${version}.${ext}"
+      "artifactName": "Dodatok-Setup-${version}.${ext}"
     },
     "publish": {
       "provider": "github",

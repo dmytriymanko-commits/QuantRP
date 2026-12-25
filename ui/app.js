@@ -57,8 +57,16 @@ function open(page) {
 
 // ---- Frame
 let taps = 0, tapTimer;
+/** The letter D with a plus inside: an addition to the game. It takes the colour of the chosen look. */
+function logo() {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", "0 0 64 64"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", "logo");
+  path.setAttribute("fill-rule", "evenodd"); path.setAttribute("d", "M14 6h17c15 0 27 11.5 27 26S46 58 31 58H14a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8zM25.5 18v9.5H16v9h9.5V46h9v-9.5H44v-9h-9.5V18z");
+  svg.append(path);
+  return svg;
+}
 function brand(big) {
-  return h(big ? "div.brand" : "button.brand", { "aria-label": "Beagle Family by Lil Beagle", onclick: tap }, h("img", { src: "art/logo.webp", alt: "" }), h("span", "Beagle Family"), h("small", "by Lil Beagle"));
+  return h(big ? "div.brand" : "button.brand", { "aria-label": "Dodatok by Lil Beagle", onclick: tap }, logo(), h("span", "Dodatok"), h("small", "by Lil Beagle"));
 }
 /** Five quick taps on the logo or the signature let the beagle out. */
 function tap() {
