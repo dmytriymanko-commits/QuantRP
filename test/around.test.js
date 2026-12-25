@@ -29,6 +29,12 @@ test("only the site's own no signs a person out", async () => {
   for (const status of [303, 404, 503]) await assert.rejects(who(async () => new Response(null, { status })));
   assert.equal((await who(async () => json(200, { ...marta, avatar: "https://evil.test/x.png" }))).avatar, "");
 });
+test("a closed program says why, and only the administrator is one", async () => {
+  const who = (code, body) => createSite({ url: "https://s.test", version: "1.3.0", using: () => true, fetch: async (_, o) => { assert.deepEqual([o.headers["x-dodatok"], o.headers["x-dodatok-use"]], ["1.3.0", "1"]); return json(code, body); } }).who("x");
+  assert.deepEqual(await who(401, { error: "blocked", reason: "Спам" }), { blocked: "Спам" }); assert.equal(await who(401, { error: "not connected" }), null);
+  const u = { id: "1", name: "Б", username: "b", avatar: "" };
+  assert.deepEqual(await who(200, { ...u, admin: true, ideas: 3 }), { ...u, admin: true, ideas: 3 }); assert.deepEqual(await who(200, { ...u, admin: "yes", ideas: 3 }), u);
+});
 test("gives up when cancelled or too late", async () => {
   const site = createSite({ url: "https://s.test", fetch: async () => json(401, {}) }), stop = new AbortController();
   setTimeout(() => stop.abort(), 20); assert.equal(await site.wait("x", { signal: stop.signal }), null);

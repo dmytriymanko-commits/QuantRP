@@ -20,7 +20,7 @@ import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 };
 const JSON_ONLY = [{ name: "Профіль біндів", extensions: ["json"] }];
-const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 10 * 60_000;
+const LAWS_EVERY = 30 * 60_000, SITE_EVERY = 60_000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
@@ -34,7 +34,7 @@ async function start() {
   }
   const library = openStore(join(app.getPath("userData"), "laws.json"), Laws.emptyLaws);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
-  const site = createSite({ url: SITE });
+  const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || keyboard.found()) });
   let user = store.data.session?.user ?? null, signing = null, win, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
   const lawState = { busy: false, problem: "", done: 0, total: 0 };
@@ -191,6 +191,7 @@ async function start() {
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
   function leave() { sender.stop(); user = null; store.data.session = null; store.save(); hotkeys(); push(); }
+  function shut(reason) { leave(); note(`Адміністратор закрив вам доступ до Dodatok.${reason ? ` Причина: ${reason}` : ""}`, "error"); }
   async function confirmSession() {
     if (!user) return;
     const secret = secretNow();
@@ -198,8 +199,9 @@ async function start() {
     try {
       const now = await site.who(secret);
       if (!user) return;
+      if (now?.blocked !== undefined) return shut(now.blocked);
       if (!now) { leave(); return note("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз.", "error"); }
-      user = store.data.session.user = now; store.save(); push();
+      if (JSON.stringify(now) !== JSON.stringify(user)) { user = store.data.session.user = now; store.save(); push(); }
     } catch (e) { console.error("site:", e.message); /* Without the internet the person stays in. */ }
   }
 
@@ -215,6 +217,7 @@ async function start() {
         await shell.openExternal(site.page(secret));
         const who = await site.wait(secret, { signal: mineNow.signal });
         if (!who) return;
+        if (who.blocked !== undefined) return shut(who.blocked);
         user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); show(); checkLaws();
       } catch (e) { return { error: e.message }; }
       finally { if (signing === mineNow) signing = null; push(); }
@@ -267,19 +270,36 @@ async function start() {
       me.binds = binds; store.save(); hotkeys(true); push();
       return done;
     },
-    shop: () => site.shop(secretNow()),
-    shopSet: (id) => site.shop(secretNow(), `/${Number(id)}`),
+    shop: () => site.api(secretNow(), "shop"),
+    shopSet: (id) => site.api(secretNow(), `shop/${Number(id)}`),
     async shopInstall(id) {
-      const secret = secretNow(), set = await site.shop(secret, `/${Number(id)}`);
+      const secret = secretNow(), set = await site.api(secret, `shop/${Number(id)}`);
       if (set.error) return set;
       const me = mine(), { binds, ...done } = install(me.binds, set, { taken: takenKeys(), chatKey: settings.chatKey });
       me.binds = binds; store.save(); hotkeys(true); push();
-      site.shop(secret, `/${Number(id)}/take`, "POST");
+      site.api(secret, `shop/${Number(id)}/take`, "POST");
       return done;
     },
     shopUninstall(id) { const me = mine(); me.binds = me.binds.filter((b) => b.from !== id); store.save(); hotkeys(true); push(); },
-    shopShare: ({ id, faction, title, about, folders }) => site.shop(secretNow(), "", "POST", { id: id || undefined, faction, title, about, binds: packed(mine().binds, folders) }),
-    shopDelete: (id) => site.shop(secretNow(), `/${Number(id)}`, "DELETE"),
+    shopShare: ({ id, faction, title, about, folders }) => site.api(secretNow(), "shop", "POST", { id: id || undefined, faction, title, about, binds: packed(mine().binds, folders) }),
+    shopDelete: (id) => site.api(secretNow(), `shop/${Number(id)}`, "DELETE"),
+    idea: (text) => site.api(secretNow(), "idea", "POST", { text: String(text) }),
+    // The site itself checks that only the administrator gets these.
+    async desk() {
+      const got = await site.api(secretNow(), "admin");
+      if (user?.admin && Number.isInteger(got.waiting) && got.waiting !== user.ideas) { user = store.data.session.user = { ...user, ideas: got.waiting }; store.save(); push(); }
+      return got;
+    },
+    block: (who, reason) => site.api(secretNow(), "admin/block", "POST", { who: String(who), reason: String(reason) }),
+    kick: (id) => site.api(secretNow(), `admin/kick/${encodeURIComponent(id)}`, "POST", {}),
+    /** Opens the person in Discord: the program if there is one, or the browser. */
+    async discord(id) {
+      if (!/^\d{17,20}$/.test(id)) return;
+      try { await shell.openExternal(`discord://-/users/${id}`); } catch { await shell.openExternal(`https://discord.com/users/${id}`); }
+    },
+    unblock: (id) => site.api(secretNow(), `admin/block/${encodeURIComponent(id)}`, "DELETE"),
+    ideaDone: (id, done) => site.api(secretNow(), `admin/idea/${Number(id)}`, "POST", { done: done === true }),
+    ideaDrop: (id) => site.api(secretNow(), `admin/idea/${Number(id)}`, "DELETE"),
     saveProfile(p) {
       mine().profile = Object.fromEntries(["name", "badge"].map((k) => [k, String(p[k] ?? "").trim().slice(0, 60)]));
       store.save(); push();

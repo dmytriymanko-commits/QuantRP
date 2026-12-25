@@ -156,6 +156,20 @@ output { display: inline-block; width: 3.6rem; text-align: right; font-variant-n
 @keyframes run { to { left: 105%; } } @keyframes hop { from { translate: 0 0; rotate: -3deg; } to { translate: 0 -16px; rotate: 4deg; } }
 @media (prefers-reduced-motion: reduce) { .brand small, .fresh .bulb, .beagle img { animation: none; } .fresh .bulb { box-shadow: 0 0 .5rem .12rem #35d46a; } }
 
+/* ---- The idea button, by the clock in every look */
+.idea { display: inline-flex; align-items: center; gap: .35rem; height: 30px; padding: 0 .7rem 0 .5rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .8rem; font-weight: 500; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; }
+.idea[hidden] { display: none; } .idea[aria-current] { background: var(--tile); color: var(--ink); } .idea svg.i { width: 1.05rem; height: 1.05rem; }
+
+/* ---- The administrator's desk */
+.me { position: relative; } .me .count { position: absolute; top: 2px; left: calc(50% + 10px); margin: 0; }
+.desk { flex: 1; min-height: 0; margin: 0 -22px; padding: 0 22px 20px; } .desk > .form { padding: 0; margin: 0 0 18px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat { display: grid; gap: 2px; padding: 12px 16px; border-radius: calc(16px * var(--r)); background: var(--tile); } .stat strong { font-size: 1.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; } .stat span { color: var(--soft); font-size: .84rem; }
+.lines-list { margin: 0; padding: 0; list-style: none; } .lines-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--edge); } .lines-list li:last-child { border: 0; }
+.times { flex: 2 1 15rem; display: grid; font-size: .9rem; } .lines-list .acts { display: flex; gap: 8px; } .lines-list .btn { min-height: 34px; padding: .2rem .85rem; font-size: .84rem; } .who .link { justify-self: start; max-width: 100%; color: var(--ink); font-weight: 600; } .stats + .hint { margin-bottom: 4px; }
+.who { flex: 1 1 8rem; display: grid; min-width: 0; } .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wide-hint { flex: 2 1 10rem; overflow-wrap: anywhere; }
+.ideas { list-style: none; } .ideas li { display: grid; gap: 10px; margin-bottom: 10px; padding: 14px 16px; border-radius: calc(18px * var(--r)); background: var(--tile); } .ideas .lines { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .ideas .done { opacity: .6; }
+
 /* ---- Layouts */
 .bar > :first-child { display: flex; align-items: center; gap: 1rem; }
 .sign { display: none; } :is([data-nav=dock], [data-nav=rail]) .sign { display: block; padding: 0; margin: 0; -webkit-app-region: no-drag; } .sign small { margin: 0; }

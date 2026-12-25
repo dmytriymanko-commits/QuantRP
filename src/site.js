@@ -8,32 +8,35 @@ export const keyOf = (secret) => createHash("sha256").update(secret).digest("bas
 /** The same letters stand on the page of the site. */
 export const codeOf = (secret) => keyOf(secret).replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase();
 
-export function createSite({ url, fetch = globalThis.fetch }) {
-  const ask = (secret, method = "GET") => fetch(`${url}/binder/me`, { method, redirect: "manual", headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(15_000) });
-  /** The person, or null when the site does not know this tablet. Throws when the site gave no clear answer. */
+export function createSite({ url, version = "", using = () => false, fetch = globalThis.fetch }) {
+  const ask = (secret, method = "GET") => fetch(`${url}/binder/me`, { method, redirect: "manual", headers: { authorization: `Bearer ${secret}`, "x-dodatok": version, "x-dodatok-use": using() ? "1" : "0" }, signal: AbortSignal.timeout(15_000) });
+  /** The person; null when the site does not know this tablet; {blocked: reason} when the administrator closed the program to them. Throws when the site gave no clear answer. */
   async function who(secret) {
     const answer = await ask(secret);
-    if (answer.status === 401) return null;
+    if (answer.status === 401) {
+      const why = await answer.json().catch(() => null);
+      return why?.error === "blocked" ? { blocked: String(why.reason ?? "") } : null;
+    }
     if (!answer.ok) throw new Error(`the site answered ${answer.status}`);
     const u = await answer.json();
     if (typeof u.id !== "string" || typeof u.name !== "string" || !u.name) throw new Error("the site sent no person");
-    return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "" };
+    return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "", ...(u.admin === true ? { admin: true, ideas: Number(u.ideas) || 0 } : {}) };
   }
-  /** The shop of ready sets. Returns what the site sent, or {error} in words for the person. */
-  async function shop(secret, path = "", method = "GET", body) {
+  /** The shop, the ideas and the administrator's desk. Returns what the site sent, or {error} in words for the person. */
+  async function api(secret, path, method = "GET", body) {
     let answer;
     try {
-      answer = await fetch(`${url}/binder/shop${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(20_000),
+      answer = await fetch(`${url}/binder/${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(20_000),
         headers: { authorization: `Bearer ${secret}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       if (answer.status === 204) return {};
       const data = await answer.json();
       if (answer.ok) return data;
       if (typeof data.error === "string" && answer.status !== 401) return { error: data.error };
-    } catch (e) { console.error("shop:", e.message); }
-    return { error: answer?.status === 401 ? "Сайт не впізнав планшет. Увійдіть на сайті ще раз." : "Магазин не відповідає. Перевірте інтернет і спробуйте ще раз." };
+    } catch (e) { console.error("site:", e.message); }
+    return { error: answer?.status === 401 ? "Сайт не впізнав планшет. Увійдіть на сайті ще раз." : "Сайт не відповідає. Перевірте інтернет і спробуйте ще раз." };
   }
   return {
-    who, shop,
+    who, api,
     page: (secret) => `${url}/binder?key=${keyOf(secret)}`,
     forget: (secret) => ask(secret, "DELETE").then(() => {}, () => {}),
     /** Asks until the person agrees. A lost connection does not end the waiting, only `signal` or the time does. */

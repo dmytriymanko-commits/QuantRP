@@ -21,6 +21,7 @@ const ICONS = {
   gear: "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
   power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
   play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", pin: "M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
+  idea: "M9.5 18h5M10.5 21h3M9.5 18c0-2.500-3.500-3.700-3.500-8a6 6 0 0 1 12 0c0 4.300-3.500 5.500-3.500 8",
   cart: "M3.5 5H6l2 10h9.5l2-7.5H6.6M9.5 19.5h.01M16 19.5h.01",
 };
 function icon(name) {
@@ -38,7 +39,7 @@ const when = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", h
 const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
 
 let state = await call("state");
-const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null };
+const at = { page: "binder", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: "binder" };
 /** Runs a request and shows what went wrong. True when it went well. */
 async function ask(name, ...args) { const r = await call(name, ...args); if (r?.error) { say(r.error, "error"); return false; } return r ?? true; }
 
@@ -53,6 +54,8 @@ function say(text, kind = "info", go) {
 }
 function follow(go) { if (go.startsWith("law:")) { at.page = "laws"; openLaw(go.slice(4)); } else open(go); }
 function open(page) {
+  if (page === "idea" && at.page !== "idea") at.before = at.page;
+  if (page === "profile" && state.user.admin && at.desk !== "me") openDesk();
   if (page === "laws") document.querySelectorAll(".note.law").forEach((n) => n.remove());
   Object.assign(at, { page, edit: null, shop: null }); if (page === "news") call("readNews"); render(true);
 }
@@ -80,6 +83,7 @@ function tap() {
   document.querySelector(".screen").append(dog);
 }
 $("sign").addEventListener("click", tap);
+$("idea").append(icon("idea"), "Поділитись ідеєю"); $("idea").addEventListener("click", () => open("idea"));
 function whatsNew(fresh) {
   const svg = penned.cloneNode(true);
   const b = h("button.whats-new", { onclick: () => open("news"), "aria-current": at.page === "news" && "page", title: fresh ? "Є оновлення" : "" }, h("span.bulb"), svg);
@@ -106,13 +110,14 @@ function sidebar() {
   sideKey = key;
   const item = ([page, name, i]) => h("button", { onclick: () => open(page), "aria-current": at.page === page && "page", title: name, "aria-label": name }, icon(i), h("span", name), page === "laws" && changed ? h("span.count", { title: "Законів зі змінами" }, String(changed)) : null);
   return side = h("aside.side", brand(), h("nav.nav", { "aria-label": "Розділи" }, NAV.map(item)), whatsNew(fresh),
-    h("button.me", { onclick: () => open("profile"), "aria-current": at.page === "profile" && "page", title: "Профіль", "aria-label": `Профіль: ${state.user.name}` }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`))));
+    h("button.me", { onclick: () => open("profile"), "aria-current": at.page === "profile" && "page", title: "Профіль", "aria-label": `Профіль: ${state.user.name}` }, face(state.user), h("span", state.user.name, h("small", `@${state.user.username}`)), state.user.ideas > 0 && h("span.count", { title: "Нові ідеї" }, String(state.user.ideas))));
 }
 function bar() {
   $("clock").textContent = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
   const [dot, text] = !state.user ? ["", "Вхід не виконано"] : state.running ? ["on", "Надсилаю в чат"] : state.game.found ? ["on", "Гру знайдено"] : ["wait", "Чекаю на гру"];
   $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
   const on = state.settings.on;
+  $("idea").hidden = !state.user; at.page === "idea" ? $("idea").setAttribute("aria-current", "page") : $("idea").removeAttribute("aria-current");
   $("tools").replaceChildren(...[
     state.user && h("button.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, on ? "Увімкнено" : "Вимкнено", h("span.switch", h("span", icon("power")))),
     state.user && h("button.tool", { onclick: () => open("settings"), "aria-current": at.page === "settings" && "page", title: "Налаштування", "aria-label": "Налаштування" }, icon("gear")),
@@ -371,10 +376,68 @@ function reader(L) {
 
 // ---- The rest
 function profilePage() {
+  if (!state.user.admin) at.desk = "me";
+  const tab = (id, name, n) => h("button", { type: "button", "aria-pressed": String(at.desk === id), onclick: () => { at.desk = id; at.block = null; render(true); if (id !== "me") openDesk(); } }, name, n > 0 && h("span.n", String(n)));
+  return h("section.page", h("div.head", h("h1", "Профіль"), state.user.admin && h("span.key", "Адміністратор")),
+    state.user.admin && h("div.tabs", tab("me", "Профіль"), tab("stats", "Статистика"), tab("ideas", "Скринька ідей", state.user.ideas), tab("blocked", "Чорний список")),
+    at.desk === "me" ? myProfile() : desk.error ? h("div.alert", h("p", desk.error), h("button.btn", { onclick: openDesk }, "Спробувати ще раз")) : !desk.data ? h("p.hint", "Завантажую") : { stats: statsTab, ideas: ideasTab, blocked: blockedTab }[at.desk]());
+}
+function myProfile() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
-  return h("section.page", h("div.head", h("h1", "Профіль")), h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
+  return h("form.form.scroll", { onsubmit: async (e) => { e.preventDefault(); if (await ask("saveProfile", Object.fromEntries(new FormData(e.target)))) say("Збережено."); } },
     h("p.hint", "Ці дані підставляються в бінди замість {ім'я} та {жетон}."), h("div.two", field("name", "Ім'я в грі", "Іван Коваль"), field("badge", "Номер жетона", "77")), h("div", h("button.btn", "Зберегти")),
-    h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", "Після виходу бінди залишаться на цьому комп'ютері.")), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти"))));
+    h("div.set", h("div", h("h2", `Ви увійшли як ${state.user.name}`), h("p.hint", `Після виходу бінди залишаться на цьому комп'ютері.${state.user.admin ? "" : " Адміністратор бачить ваше ім'я, версію програми й час користування."}`)), h("button.btn.second", { type: "button", onclick: () => call("signOut") }, "Вийти")));
+}
+
+// ---- The administrator's desk: statistics, ideas, the black list
+let desk = { data: null, error: "", version: 0 };
+async function openDesk() {
+  const r = await call("desk");
+  if (r?.totals) desk = { data: r, error: "", version: desk.version + 1 }; else desk = { data: null, error: r?.error ?? "Сайт не відповідає.", version: desk.version + 1 };
+  if (at.page === "profile") render();
+}
+/** Asks the site to change something and shows the desk anew. */
+const change = async (done, ...what) => { if (await ask(...what)) { say(done); at.block = null; await openDesk(); render(true); } };
+const personOf = (p) => p.name ? h("div.who", h("button.link", { type: "button", onclick: () => call("discord", p.id), title: "Відкрити в Discord, щоб написати" }, p.name), h("span.hint", `@${p.username}`)) : h("div.who", h("strong", p.id), h("span.hint", "ще не було на сайті"));
+const spent = (ms) => { const m = Math.floor(ms / 60_000), hours = Math.floor(m / 60); return hours ? `${hours} год ${m % 60} хв` : `${m} хв`; };
+function statsTab() {
+  const { totals: t, people } = desk.data, box = (n, label) => h("div.stat", h("strong", String(n)), h("span", label));
+  const about = (p) => [p.online ? "Зараз онлайн" : `Офлайн, востаннє ${when.format(p.seen)}`, p.version ? `версія ${p.version}` : "стара версія"].join(", ");
+  return h("div.scroll.desk", h("div.stats", box(t.online, "зараз онлайн"), box(t.people, "усього людей"), box(t.day, "були за добу"), box(t.fresh, "нові за тиждень"), box(t.sets, "профілів у магазині"), box(t.takes, "встановлень із магазину")),
+    h("p.hint", "Час іде, поки планшет на екрані або запущено гру."),
+    h("ul.lines-list", people.map((p) => h("li", h(`span.dot${p.online ? ".on" : ""}`), personOf(p), h("div.times", h("span", `Сьогодні ${spent(p.today)}, усього ${spent(p.total)}`), h("span.hint", about(p))),
+      p.id === state.user.id ? h("span.key", "Це ви") : p.blocked ? h("span.key.bad", "У чорному списку") : h("div.acts", p.tablets > 0 && sure("Вигнати", "Точно вигнати?", () => change(`${p.name}: сеанс завершено.`, "kick", p.id)),
+        h("button.btn.danger", { type: "button", onclick: () => { at.desk = "blocked"; at.block = p.id; render(true); document.querySelector(".desk input:last-of-type")?.focus(); } }, "У чорний список"))))));
+}
+// While the statistics are open they stay fresh; a lost connection leaves what is already there.
+setInterval(async () => {
+  if (at.page !== "profile" || at.desk !== "stats" || !state.user?.admin || document.hidden || document.querySelector("[data-sure]")) return;
+  const r = await call("desk");
+  if (r?.totals) { desk = { data: r, error: "", version: desk.version + 1 }; render(); }
+}, 30_000);
+function ideasTab() {
+  const { ideas } = desk.data;
+  return ideas.length ? h("ul.scroll.desk.ideas", ideas.map((i) => h(`li${i.done ? ".done" : ""}`, h("p.lines", i.text), h("div.rowed", h("span.hint", `${i.name} (@${i.username}), ${when.format(i.at)}`), h("div.rowed.push",
+    h("button.btn.second", { onclick: () => change(i.done ? "Ідея знову серед нових." : "Ідею розглянуто.", "ideaDone", i.id, !i.done) }, i.done ? "Повернути до нових" : "Розглянуто"), sure("Видалити", "Точно видалити?", () => change("Ідею видалено.", "ideaDrop", i.id), "btn.danger"))))))
+    : h("div.empty", h("p", "Ідей ще немає. Щойно хтось надішле свою, вона з'явиться тут, а біля вашої аватарки буде позначка."));
+}
+function blockedTab() {
+  const who = h("input", { value: at.block ?? "", maxlength: "40", required: true, placeholder: "Нік або Discord ID" }), why = h("input", { maxlength: "200", placeholder: "Людина побачить цей текст" });
+  const { blocked } = desk.data;
+  return h("div.scroll.desk", h("form.form", { onsubmit: (e) => { e.preventDefault(); change("Доступ закрито.", "block", who.value, why.value); } }, h("div.two", h("label", "Кого заблокувати", who), h("label", "Причина", why)),
+    h("div.rowed", h("button.btn.danger", "Заблокувати"), h("span.hint", "Dodatok закриється для людини протягом хвилини. На сайті сім'ї нічого не зміниться."))),
+    blocked.length ? h("ul.lines-list", blocked.map((p) => h("li", personOf(p), h("span.hint.wide-hint", p.reason || "Без причини"), h("span.hint", when.format(p.at)), h("button.btn.second", { onclick: () => change("Доступ відкрито.", "unblock", p.id) }, "Розблокувати")))) : h("p.hint", "Список порожній."));
+}
+
+// ---- Ideas for the administrator
+function ideaPage() {
+  const text = h("textarea", { rows: "7", maxlength: "1000", required: true, placeholder: "Чого бракує в Dodatok або що зробити зручнішим?" }), go = h("button.btn", "Надіслати"); text.value = at.idea;
+  text.addEventListener("input", () => { at.idea = text.value; });
+  return h("section.page", h("div.head", h("h1", "Поділитись ідеєю")), h("form.form.scroll", { onsubmit: async (e) => {
+    e.preventDefault(); go.disabled = true;
+    const sent = await ask("idea", text.value); go.disabled = false;
+    if (sent) { at.idea = ""; say("Дякуємо! Ідею надіслано адміністратору."); open(at.before); }
+  } }, h("label", "Ваша ідея", text), h("p.hint", "Адміністратор побачить текст і ваше ім'я."), h("div.rowed", go, h("button.btn.second", { type: "button", onclick: () => open(at.before) }, "Скасувати"))));
 }
 /** What a person changed on top of the look. The wallpaper decides the colour of the text, so it is always readable. */
 function dress(s) {
@@ -452,9 +515,9 @@ function newsPage() {
   return h("section.page", h("div.head", h("h1", "Що нового?")), h("ul.news.form.scroll", state.news.map((n) => h("li", h("h2", n.title, n.version === unread && h("span.count", "нове")), h("p", n.text), h("small", `Версія ${n.version}, ${day.format(new Date(n.at))}`)))));
 }
 
-const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage };
+const PAGES = { binder: () => at.shop ? shopPage() : at.edit ? editPage() : binderPage(), laws: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => state.user, settings: () => [state.settings, state.update], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update], news: () => state.news };
 let drawn;
 function render(force) {
   dress(state.settings);
