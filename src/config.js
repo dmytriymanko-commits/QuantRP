@@ -2,7 +2,7 @@
 export const SITE = "https://beagle-family.up.railway.app";
 
 export const DEFAULTS = {
-  on: true, showKey: "F9", powerKey: "F10", chatKey: "T",
+  on: true, onTop: true, showKey: "F9", powerKey: "F10", chatKey: "T",
   openDelay: 200, lineDelay: 1500, mode: "type", size: 1, opacity: 1, look: "", text: 1, icons: 1, wall: "", pen: "", font: "", nav: "", binds: "", corners: "", notifyLaws: true,
   games: ["GTA5.exe", "GTA5_Enhanced.exe", "ragemp_v.exe"],
 };

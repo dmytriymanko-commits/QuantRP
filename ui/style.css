@@ -36,6 +36,7 @@ svg.i { width: calc(19px * var(--icons, 1)); height: calc(19px * var(--icons, 1)
 .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--off); } .dot.on { background: var(--good); } .dot.wait { background: var(--pen); }
 .tools { justify-self: end; display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
 .tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; transition: background .15s, color .15s; }
+.pin svg { rotate: 40deg; transition: rotate .2s; } .pin[aria-pressed=true] { color: var(--pen); } .pin[aria-pressed=true] svg { rotate: 0deg; }
 .power { display: flex; align-items: center; gap: .6rem; height: 36px; padding: 0 .3rem 0 .8rem; border: 0; border-radius: calc(99px * var(--pill)); background: none; color: var(--soft); font-size: .87rem; font-weight: 500; cursor: pointer; }
 .power svg.i { width: .95rem; height: .95rem; stroke-width: 2; }
 .switch { position: relative; flex: none; width: 46px; height: 28px; border-radius: 99px; background: var(--off); transition: background .2s; } .switch span { position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--off); transition: left .2s; }

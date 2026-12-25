@@ -68,7 +68,7 @@ async function start() {
       icon: join(ROOT, "build/icon.png"), webPreferences: { preload: join(ROOT, "src/preload.cjs"), contextIsolation: true, sandbox: true },
     });
     // Above a game in a borderless window, not only above ordinary windows.
-    win.setAlwaysOnTop(true, "screen-saver");
+    stayOnTop();
     win.setOpacity(settings.opacity);
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -82,15 +82,19 @@ async function start() {
   }
   const scaled = () => ({ width: Math.round(SIZE.width * settings.size), height: Math.round(SIZE.height * settings.size) });
   const resize = () => { win.setResizable(true); win.setSize(...Object.values(scaled())); win.setResizable(false); win.webContents.setZoomFactor(settings.size); };
-  function show() { win.show(); win.setAlwaysOnTop(true, "screen-saver"); win.focus(); }
+  function show() { win.show(); stayOnTop(); win.moveTop(); win.focus(); }
+  function stayOnTop() { win.setAlwaysOnTop(settings.onTop, settings.onTop ? "screen-saver" : "normal"); }
+  function pin() { settings.onTop = !settings.onTop; stayOnTop(); store.save(); trayMenu(); push(); }
   function hide() { const back = win.isFocused(); win.hide(); if (back) keyboard.focusGame(); }
-  const toggle = () => win.isVisible() ? hide() : show();
+  /** When other windows may cover the tablet, the key first brings it to the front. */
+  const toggle = () => win.isVisible() && (settings.onTop || win.isFocused()) ? hide() : show();
   function power(on = !settings.on) { settings.on = on; if (!on) sender.stop(); store.save(); hotkeys(); trayMenu(); push(); }
 
   function trayMenu() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: "Показати або приховати планшет", accelerator: settings.showKey, click: toggle },
       { label: "Біндер увімкнено", type: "checkbox", checked: settings.on, click: () => power() },
+      { label: "Поверх інших вікон", type: "checkbox", checked: settings.onTop, click: pin },
       { type: "separator" }, { label: "Вийти з програми", click: () => app.quit() },
     ]));
   }
@@ -194,7 +198,7 @@ async function start() {
   // ---- What the tablet may ask for. Without a signed-in person only these work.
   const open = {
     state: () => snapshot(),
-    hide,
+    hide, pin,
     async signIn() {
       signing?.abort();
       const secret = newSecret(), mineNow = signing = new AbortController();

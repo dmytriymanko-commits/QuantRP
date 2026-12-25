@@ -20,7 +20,7 @@ const ICONS = {
   binder: "M4 7h16v10H4zM8.5 13.5h7", laws: "M12 5v14M8.5 19h7M5 8h14M5 8l-2.5 5.5h5zM19 8l-2.5 5.5h5z", profile: "M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 19.5c.6-3.2 3.4-5 7-5s6.4 1.8 7 5",
   gear: "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
   power: "M12 4v8M7 7.5a7 7 0 1 0 10 0", hide: "M4 4l16 16M10.5 6.2A9 9 0 0 1 12 6c4.5 0 7.5 3.5 9 6a14 14 0 0 1-2.5 3.2M6.5 8A14 14 0 0 0 3 12c1.5 2.5 4.5 6 9 6a9 9 0 0 0 3.5-.7",
-  play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
+  play: "M8 5.5v13l10.5-6.5z", stop: "M7 7h10v10H7z", edit: "M5 19h3.5L18 9.5 14.5 6 5 15.5z", plus: "M12 6v12M6 12h12", refresh: "M19 12a7 7 0 1 1-2-5M19 4v4h-4", down: "M12 5v14M7 14l5 5 5-5", pin: "M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6", up: "M12 19V5M7 10l5-5 5 5", back: "M19 12H5M10 7l-5 5 5 5",
   cart: "M3.5 5H6l2 10h9.5l2-7.5H6.6M9.5 19.5h.01M16 19.5h.01",
 };
 function icon(name) {
@@ -116,6 +116,7 @@ function bar() {
   $("tools").replaceChildren(...[
     state.user && h("button.power", { onclick: () => call("power"), "aria-pressed": String(on), title: on ? "Вимкнути біндер" : "Увімкнути біндер" }, on ? "Увімкнено" : "Вимкнено", h("span.switch", h("span", icon("power")))),
     state.user && h("button.tool", { onclick: () => open("settings"), "aria-current": at.page === "settings" && "page", title: "Налаштування", "aria-label": "Налаштування" }, icon("gear")),
+    h("button.tool.pin", { onclick: () => call("pin"), "aria-pressed": String(state.settings.onTop), title: state.settings.onTop ? "Поверх інших вікон: увімкнено" : "Поверх інших вікон: вимкнено", "aria-label": "Поверх інших вікон" }, icon("pin")),
     h("button.tool", { onclick: () => call("hide"), title: `Приховати (${state.settings.showKey})`, "aria-label": "Приховати планшет" }, icon("hide")),
   ].filter(Boolean));
 }
