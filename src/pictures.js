@@ -46,4 +46,4 @@ export function spot(area, place, scale) {
   return { x: area.x + Math.round((area.width - width) * (place % 3) / 2), y: area.y + Math.round((area.height - height) * Math.floor(place / 3) / 2), width, height };
 }
 /** The page above the game: one picture and nothing that could run. */
-export const pageOf = (id, place) => `<!doctype html><title>Dodatok</title><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}img{display:block;width:100vw;height:100vh;object-fit:contain;object-position:${place % 3 * 50}% ${Math.floor(place / 3) * 50}%}</style><img alt="" src="picture://file/${id}">`;
+export const pageOf = (id, place, opacity) => `<!doctype html><title>Dodatok</title><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}img{display:block;width:100vw;height:100vh;opacity:${opacity};object-fit:contain;object-position:${place % 3 * 50}% ${Math.floor(place / 3) * 50}%}</style><img alt="" src="picture://file/${id}">`;

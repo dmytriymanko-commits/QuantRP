@@ -250,3 +250,7 @@ button:not(.link, .note, .brand, .whats-new, .swatches *, .spots *, :disabled):h
 .stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(14px * var(--r)); background: linear-gradient(#54697c, #33404b 60%, #23292e); } .stage img { position: absolute; object-fit: contain; }
 .spots { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); } .spots button { border: 0; background: none; cursor: pointer; } .spots button:hover { background: rgb(255 255 255 / .16); } .spots button:focus-visible { outline: 2px solid var(--pen); outline-offset: -3px; }
 .spots button::before { content: ""; display: block; width: 7px; height: 7px; margin: auto; border-radius: 50%; background: #fff; opacity: .6; box-shadow: 0 0 0 1px rgb(0 0 0 / .35); } .spots button[aria-pressed=true]::before { width: 11px; height: 11px; background: var(--pen); opacity: 1; box-shadow: 0 0 0 2px #fff; }
+.group { grid-column: 1 / -1; padding: 8px 4px 0; font-weight: 600; } .group:first-child { padding-top: 0; }
+/* The small window where a bind asks which words to write. */
+.asking { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; height: 100%; padding: 4px 26px 22px; } .asking h1 { font-size: 1.3rem; } .asking .lines { display: grid; gap: 10px; align-content: start; margin: 0 -26px; padding: 2px 26px; line-height: 2.5; overflow-wrap: anywhere; }
+.asking select { width: auto; min-height: 34px; margin: 0 .15rem; padding: .15rem .5rem; } .asking .hint { flex: 1; }

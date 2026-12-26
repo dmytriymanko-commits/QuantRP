@@ -4,7 +4,7 @@ import { LANGS, T, lang, locale, setLang } from "./lang.js";
 import { hits, snippet, wordsOf } from "./find.js";
 const { call, onState, onNote } = window.binder;
 /** The window above the game shows only the laws. */
-const ALONE = location.hash === "#laws";
+const ASK = location.hash === "#ask", ALONE = ASK || location.hash === "#laws";
 let state = await call("state");
 setLang(state.settings.lang); document.documentElement.lang = lang;
 
@@ -64,7 +64,7 @@ function turn(to) {
 // Where the person is, saved as they go: closing the program at any moment loses nothing.
 let kept, keeping;
 function keep(now) {
-  if (!state.user) return;
+  if (!state.user || ASK) return;
   const books = { ...shelf, [book]: { law: at.law, query: at.query } };
   for (const b in books) books[b] = { law: books[b].law, query: books[b].query };
   const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? "binder" : at.page, news: at.page === "news", folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, before: at.before }, text = JSON.stringify(view);
@@ -177,6 +177,11 @@ function bar() {
   $("clock").replaceChildren(h("b", new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })), h("span", day.format(new Date())));
   const [dot, text] = !state.user ? ["", T("Вхід не виконано")] : state.running ? ["on", T("Надсилаю в чат")] : state.game.found ? ["on", T("Гру знайдено")] : ["wait", T("Чекаю на гру")];
   $("status").replaceChildren(h(`span.dot${dot && `.${dot}`}`), text);
+  if (ASK) {
+    $("idea").hidden = true; $("status").textContent = "";
+    $("tools").replaceChildren(h("button.tool", { onclick: () => call("askClose"), title: T`Закрити (${"Esc"})`, "aria-label": T("Не надсилати") }, icon("cross")));
+    return;
+  }
   if (ALONE) {
     $("status").replaceChildren(...state.user ? NAV.filter(([b]) => Object.hasOwn(BOOKS, b)).map(([b, name]) => h("button.book", { "aria-pressed": String(at.page === b), onclick: () => open(b) }, name)) : []); $("idea").hidden = true;
     $("tools").replaceChildren(h("button.tool", { onclick: () => call("hideLaws"), title: T`Закрити (${["Esc", state.settings.lawsKey && keysOf(state.settings.lawsKey).join(" + ")].filter(Boolean).join(T(" або "))})`, "aria-label": T("Закрити вікно законів") }, icon("cross")));
@@ -237,7 +242,9 @@ const pictureUrl = (id) => `picture://file/${id}`;
 function binderPage() {
   const folders = [...new Set(state.binds.map((b) => b.folder))].filter(Boolean);
   if (at.folder && !folders.includes(at.folder)) at.folder = "";
-  const shown = state.binds.filter((b) => !at.folder || b.folder === at.folder);
+  // Inside a category the binds stand under the headings their set came with, those without one first.
+  const groupsOf = (list) => at.folder ? [...new Set(["", ...list.map((b) => b.group ?? "")])].flatMap((g) => list.filter((b) => (b.group ?? "") === g)) : list;
+  const shown = groupsOf(state.binds.filter((b) => !at.folder || b.folder === at.folder));
   const tab = (name, label) => h("button", { "aria-pressed": String(at.folder === name), onclick: () => { at.folder = name; render(true); } }, label);
   // The first press asks, the second deletes. Only this person's own copy goes.
   const drop = (b) => {
@@ -258,13 +265,14 @@ function binderPage() {
     return li;
   };
   return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", T("Біндер")), h("div.rowed.push", h("button.shop", { onclick: openShop, title: T("Готові профілі від інших гравців") }, icon("cart"), T("Магазин")),
-      h("button.shop", { onclick: loadFile, title: T("Додати бінди з файлу .json") }, icon("down"), T("З файлу")),
+      h("button.shop", { onclick: loadFile, title: T("Додати бінди з файлу .json або .protocol") }, icon("down"), T("З файлу")),
       h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? T`Зберегти категорію «${at.folder}» у файл .json` : T("Зберегти всі бінди у файл .json") }, icon("up"), T("У файл")),
       h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), T("Новий бінд")))),
     !state.settings.on && h("div.alert", h("p", T("Біндер вимкнено, клавіші в грі не діють.")), h("button.btn", { onclick: () => call("power") }, T("Увімкнути"))),
     state.game.needsAdmin && h("div.alert", h("p", T("Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст.")), h("button.btn", { onclick: () => call("asAdmin") }, T("Перезапустити біндер так само"))),
+    at.loaded && h("div.alert", h("p", at.loaded), h("button.btn", { onclick: () => { at.loaded = ""; render(true); } }, T("Зрозуміло"))),
     h("div.tabs", tab("", T("Усі")), folders.map((f) => tab(f, f))),
-    shown.length ? h("ul.binds.scroll", shown.map(row)) : h("div.empty", h("p", T("Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням."))));
+    shown.length ? h("ul.binds.scroll", shown.map((b, i) => [at.folder && b.group && b.group !== shown[i - 1]?.group && h("li.group", b.group), row(b)])) : h("div.empty", h("p", T("Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням."))));
 }
 
 // ---- The same binds as a .json file
@@ -276,7 +284,9 @@ async function loadFile() {
   const r = await call("bindsLoad");
   if (r?.error) return say(r.error, "error");
   if (!r || r.canceled) return;
-  if (!r.added) return say(T("Усі бінди з цього файлу вже є в біндері."));
+  // What did not come over is said on the page and stays until it is read.
+  at.loaded = [r.failed?.length && T`Не вдалося завантажити зображення: ${r.failed.join(", ")}. Перевірте інтернет і відкрийте файл ще раз: додасться лише те, чого бракує.`, r.left?.length && T`Dodatok цього не вміє, тож не перенесено: ${r.left.join(", ")}. Самі бінди працюють.`].filter(Boolean).join(" ");
+  if (!r.added) { render(true); return say(r.failed?.length ? T("Нових біндів не додано.") : T("Усі бінди з цього файлу вже є в біндері.")); }
   state = await call("state");
   say(T`Додано ${plural(r.added, T("бінд"), T("бінди"), T("біндів"))}.${r.skipped ? T` Уже були: ${r.skipped}.` : ""}${r.lost ? T` Без клавіші: ${r.lost}, бо її вже зайнято.` : ""}`);
   at.folder = r.folder; render(true);
@@ -378,7 +388,21 @@ function capture(value, except, onpick, { clear = true, everywhere = false } = {
   draw();
   return h("div.rowed", b, off);
 }
+const ONE_OF = lang === "en" ? "{?yes|no}" : "{?так|ні}";
 const PAUSE = lang === "en" ? "[pause 2]" : "[пауза 2]";
+// ---- The small window above the game where a bind asks which words to write
+const PIECES = /(\{\?[^{}]*\})/;
+function askPage({ title, text }) {
+  const picks = [], send = h("button.btn", T("Надіслати"));
+  const lines = text.split("\n").filter((l) => l.trim()).map((line) => h("p", line.split(PIECES).filter(Boolean).map((piece) => {
+    if (!PIECES.test(piece)) return piece.replaceAll("{|}", "…");
+    const list = h("select", { "aria-label": T`Варіант ${picks.length + 1}` }, piece.slice(2, -1).split("|").map((o, i) => h("option", { value: String(i) }, o.trim())));
+    picks.push(list); return list;
+  })));
+  return h("form.asking", { onsubmit: (e) => { e.preventDefault(); call("askDone", picks.map((s) => Number(s.value))); }, onkeydown: (e) => { if (e.key === "Enter" && e.target.tagName === "SELECT") { e.preventDefault(); e.currentTarget.requestSubmit(); } } },
+    h("h1", title), h("div.scroll.lines", lines), h("div.rowed", send, h("button.btn.second", { type: "button", onclick: () => call("askClose") }, T("Скасувати")), h("p.hint", T("Стрілки змінюють варіант, Tab переходить далі, Enter надсилає."))));
+}
+
 // ---- A bind that shows a picture
 const PICTURES = "image/*,.tif,.tiff,.heic,.heif,.jxl,.jxr,.wdp,.dds,.psd";
 const wantsPicture = () => at.page === "binder" && !at.shop && at.edit?.image !== undefined;
@@ -399,20 +423,22 @@ addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEff
 addEventListener("drop", (e) => { e.preventDefault(); if (wantsPicture()) takePicture(e.dataTransfer.files[0]); });
 /** A small screen with the picture where it will stand in the game. A press on one of the nine spots moves it. */
 function pictureField(b) {
-  b.place ??= 4; b.scale ??= .5;
+  b.place ??= 4; b.scale ??= .5; b.opacity ??= 1;
   const PLACES = [T("Угорі ліворуч"), T("Угорі"), T("Угорі праворуч"), T("Ліворуч"), T("Посередині"), T("Праворуч"), T("Унизу ліворуч"), T("Унизу"), T("Унизу праворуч")];
   const file = h("input", { type: "file", accept: PICTURES, hidden: true, onchange: () => takePicture(file.files[0]) });
   const pick = (label, kind) => h(`button.${kind}`, { type: "button", onclick: () => file.click() }, label);
   if (!b.image) return h("div.field.full", T("Зображення"), file, h("div.nopicture", pick(T("Обрати файл"), "btn"), h("p.hint", T("Або перетягніть його сюди чи вставте скопійоване через Ctrl+V. Підійде PNG, JPG, GIF, WEBP, SVG та інші, до 25 МБ."))));
   const img = h("img", { src: pictureUrl(b.image), alt: "" }), size = h("output"), spots = PLACES.map((name, i) => h("button", { type: "button", title: name, "aria-label": name, onclick: () => { b.place = i; set(); keep(); } }));
   const scale = h("input", { type: "range", min: ".1", max: "1", step: ".05", "aria-label": T("Розмір на екрані"), oninput: () => { b.scale = Number(scale.value); set(); } }); scale.value = String(b.scale);
+  const clear = h("input", { type: "range", min: ".2", max: "1", step: ".05", "aria-label": T("Непрозорість"), oninput: () => { b.opacity = Number(clear.value); set(); } }), seen = h("output"); clear.value = String(b.opacity);
   const set = () => {
     const col = b.place % 3, line = Math.floor(b.place / 3), free = (1 - b.scale) * 50;
-    Object.assign(img.style, { width: `${b.scale * 100}%`, height: `${b.scale * 100}%`, left: `${free * col}%`, top: `${free * line}%`, objectPosition: `${col * 50}% ${line * 50}%` });
+    Object.assign(img.style, { width: `${b.scale * 100}%`, height: `${b.scale * 100}%`, left: `${free * col}%`, top: `${free * line}%`, objectPosition: `${col * 50}% ${line * 50}%`, opacity: b.opacity });
+    seen.textContent = `${Math.round(b.opacity * 100)}%`;
     size.textContent = `${Math.round(b.scale * 100)}%`; spots.forEach((s, i) => s.setAttribute("aria-pressed", String(i === b.place)));
   };
   set();
-  return h("div.picture", file, h("div.stage", img, h("div.spots", spots)), h("div.beside", h("div.field.full", T("Розмір на екрані"), h("div.rowed.sizer", scale, size)), h("p.hint", T("Натисніть на місце на екрані, де має з'явитися зображення.")), pick(T("Обрати інше"), "btn.second")));
+  return h("div.picture", file, h("div.stage", img, h("div.spots", spots)), h("div.beside", h("div.field.full", T("Розмір на екрані"), h("div.rowed.sizer", scale, size)), h("div.field.full", T("Непрозорість"), h("div.rowed.sizer", clear, seen)), h("p.hint", T("Натисніть на місце на екрані, де має з'явитися зображення.")), pick(T("Обрати інше"), "btn.second")));
 }
 function editPage() {
   const b = at.edit, close = () => { capturing?.(); at.edit = null; render(true); };
@@ -427,12 +453,12 @@ function editPage() {
   return h("section.page", h("div.head", h("h1", b.id ? T("Змінити бінд") : T("Новий бінд"))),
     !b.id && h("div.tabs", kind(T("Текст у чат"), !shows, () => { b.kept = b.image; delete b.image; }), kind(T("Зображення"), shows, () => { b.image = b.kept ?? ""; })),
     h("form.form.scroll", { oninput: () => { Object.assign(b, { title: title.value, folder: folder.value, text: text.value, enter: enter.checked }); keep(); }, onsubmit: async (e) => {
-    e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, text: text.value, hotkey, enter: enter.checked, ...shows && { image: b.image, place: b.place, scale: b.scale } })) {
+    e.preventDefault(); if (await ask("saveBind", { id: b.id ?? "", title: title.value, folder: folder.value, group: b.group, text: text.value, hotkey, enter: enter.checked, ...shows && { image: b.image, place: b.place, scale: b.scale, opacity: b.opacity } })) {
       state = await call("state"); if (at.folder) at.folder = folder.value.trim(); close();
     }
   } },
     h("div.two", h("label", T("Назва"), title), h("label", T("Категорія"), folder, h("datalist", { id: "folders" }, [...new Set(state.binds.map((x) => x.folder))].filter(Boolean).map((f) => h("option", { value: f }))))),
-    shows ? pictureField(b) : [h("label", T("Що надіслати в чат"), text), h("div.rowed", h("span.hint", T("Кожен рядок окреме повідомлення. Вставити:")), h("div.chips", (lang === "en" ? ["{name}", "{badge}", "{time}", "{date}"] : ["{ім'я}", "{жетон}", "{час}", "{дата}"]).map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add(`\n${PAUSE}\n`) }, PAUSE)))],
+    shows ? pictureField(b) : [h("label", T("Що надіслати в чат"), text), h("div.rowed", h("span.hint", T("Кожен рядок окреме повідомлення. Вставити:")), h("div.chips", (lang === "en" ? ["{name}", "{badge}", "{time}", "{date}"] : ["{ім'я}", "{жетон}", "{час}", "{дата}"]).map((v) => h("button", { type: "button", onclick: add(v) }, v)), h("button", { type: "button", onclick: add(`\n${PAUSE}\n`) }, PAUSE), h("button", { type: "button", onclick: add(ONE_OF), title: T("Запитає варіант перед надсиланням") }, ONE_OF), h("button", { type: "button", onclick: add("{|}"), title: T("Тут стане курсор, якщо не надсилати одразу") }, "{|}")))],
     h("div.field", T("Клавіша"), capture(hotkey, b.id ?? "", (k) => { hotkey = b.hotkey = k; keep(); }), h("p.hint", shows ? T("Перше натискання в грі показує зображення, друге ховає. Бачите його лише ви, а мишка й клавіші працюють у грі, як завжди.") : T("Будь-яка кнопка клавіатури чи миші або дві разом. Поки ви пишете в чаті гри, такі бінди мовчать. Кнопку, якою ви керуєте в грі, краще не брати: гра її теж побачить."))),
     !shows && h("label.check", enter, T("Надсилати одразу. Без позначки текст лишиться в чаті, і Enter натиснете ви")),
     h("div.rowed", h("button.btn", T("Зберегти")), h("button.btn.second", { type: "button", onclick: close }, T("Скасувати")), b.id && remove)));
@@ -730,6 +756,7 @@ let drawn;
 function render(force) {
   dress(state.settings);
   bar(); keep();
+  if (ASK) { if (state.asking && state.asking.n !== drawn) { drawn = state.asking.n; $("view").replaceChildren(askPage(state.asking)); $("view").querySelector("select")?.focus(); } return; }
   if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
   if (at.page === "news" && state.newsFresh) unread = state.news[0].version; else if (at.page !== "news") unread = "";
   const key = at.page + JSON.stringify(NEEDS[at.page]());
@@ -758,7 +785,8 @@ onNote(({ text, kind, go, open: now }) => now ? follow(go) : say(text, kind, go)
 setInterval(bar, 10_000);
 if (ALONE) {
   document.title = T("Законодавча база"); document.documentElement.dataset.alone = "";
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.target.value) call("hideLaws"); });
+  if (ASK) document.title = T("Оберіть варіант");
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && (ASK || !e.target.value)) call(ASK ? "askClose" : "hideLaws"); });
 }
-if (state.user) await restore();
+if (state.user && !ASK) await restore();
 render(true);

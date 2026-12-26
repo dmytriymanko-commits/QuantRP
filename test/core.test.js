@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STARTER, cleanBind, fill, missing, ownFolders, withoutRank, steps } from "../src/binds.js";
+import { STARTER, choicesOf, choose, cleanBind, fill, missing, ownFolders, withoutRank, steps } from "../src/binds.js";
 import { createWatcher, hotkeyFrom, isGlobal, knownHotkey } from "../src/hotkeys.js";
-import { fileName, fromFile, toFile } from "../src/bindfile.js";
+import { addBinds, fileName, fromFile, readBinds, toFile } from "../src/bindfile.js";
+import { download, publicLink, theirHotkey } from "../src/protocol.js";
 import { hasFresh, visibleNews } from "../src/news.js";
 import { inOrder, moved } from "../ui/order.js";
 import { install, packed } from "../src/shop.js";
@@ -228,4 +229,33 @@ test("a bind may show a picture instead of writing", () => {
   assert.equal(fromFile(file, got.binds, opts).skipped, 2); assert.equal(fromFile(JSON.stringify([{ text: "", picture: "AAAA" }, { text: "а" }]), [], opts).added, 1);
   assert.deepEqual(spot({ x: 100, y: 0, width: 1000, height: 600 }, 8, .5), { x: 600, y: 300, width: 500, height: 300 });
   other.tidy(id); assert.ok(other.has(id)); other.tidy("nothing"); assert.ok(!other.has(id));
+});
+
+test("a .protocol file of another binder comes over whole, and what cannot is named", async () => {
+  const item = (o) => ({ type: "bind", label: "А", text: "/me раз", hotkey: "", autoSend: true, trigger: "press", imageSrc: "", ...o });
+  const file = JSON.stringify({ format: "protocol-binds", version: 1, triggers: [], sets: [{ name: "Патруль", items: [
+    { type: "divider", label: "Основне", text: "" }, item({ schedulable: true, hotkey: "ctrl+5" }), item({ label: "Б", text: "до {?LSPD|FIB} | {|} кінець", autoSend: false, hotkey: "Fn+Q" }),
+    { type: "divider", label: "Шпаргалки" }, { type: "cheat", label: "КК", hotkey: "PgUp", imageSrc: "https://i.example.com/a.png", cheatPosition: "top-left", cheatOpacity: 90 }, { type: "macro" }, null] }] });
+  const { list, left } = readBinds(file);
+  assert.deepEqual(list.map((b) => [b.folder, b.group, b.title, b.hotkey]), [["Патруль", "Основне", "А", "Ctrl+5"], ["Патруль", "Основне", "Б", ""], ["Патруль", "Шпаргалки", "КК", "PageUp"]]);
+  assert.deepEqual([list[1].enter, list[2].place, list[2].opacity], [false, 0, 0.9]);
+  assert.deepEqual(left, ["надсилання за розкладом: 1", "невідомі клавіші: 1", "записи невідомого виду: 2"]);
+  const pics = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "p")), opts = { taken: {}, chatKey: "T", pictures: pics };
+  const some = addBinds(list, [], opts); assert.equal(some.added, 2, "a picture that did not come is not added");
+  list[2].picture = Buffer.from("GIF89a..."); const more = addBinds(list, some.binds, opts); assert.deepEqual([more.added, more.skipped], [1, 2]);
+  assert.deepEqual([more.binds[2].group, more.binds[2].opacity, more.binds[2].hotkey], ["Шпаргалки", 0.9, "PageUp"]);
+  assert.deepEqual(readBinds(toFile(more.binds, "", pics)).list.map((b) => b.group), ["Основне", "Основне", "Шпаргалки"]);
+  for (const [theirs, ours] of [["Ins", "Insert"], ["Home", "Home"], ["PgDn", "PageDown"], ["Q+Ctrl", "Ctrl+Q"], ["Numpad 5", "num5"], ["Чох", ""]]) assert.equal(theirHotkey(theirs), ours, theirs);
+  for (const bad of ["http://a.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://router.lan/x", "https://[::1]/x", "https://a.com:8080/x", "https://u:p@a.com/x", "file:///c:/x", "nonsense", "https://2130706433/x"]) assert.equal(publicLink(bad), "", bad);
+  assert.equal(publicLink("https://i.ibb.co/a/b.png"), "https://i.ibb.co/a/b.png");
+  assert.equal(await download("https://127.0.0.1/x", () => assert.fail("must not ask")), null);
+  assert.equal((await download("https://a.com/x", async () => new Response("GIF89a"))).toString(), "GIF89a");
+  assert.equal(await download("https://a.com/x", async () => new Response("no", { status: 404 })), null);
+});
+test("a choice is made before sending, and the cursor goes where the text asks", async () => {
+  const text = "/d to {?LSPD|FIB|EMS} о {?12|13}:{?00|15}"; assert.deepEqual(choicesOf(text), [["LSPD", "FIB", "EMS"], ["12", "13"], ["00", "15"]]);
+  assert.equal(choose(text, [1, 1, 9]), "/d to FIB о 13:00"); assert.deepEqual(choicesOf("{час} {|}"), []);
+  assert.deepEqual(steps("/do Вага: {|}г."), [{ say: "/do Вага: г.", back: 2 }]); assert.deepEqual(steps("кінець {|}"), [{ say: "кінець " }]);
+  const r = rig(); await r.sender.send(bind("1", "Вага: {|}г.", false), {}, set);
+  assert.deepEqual(r.log.filter((x) => typeof x === "string"), ["T", "Вага: г.", "Left", "Left"]);
 });

@@ -48,6 +48,8 @@ export function knownHotkey(hotkey) {
   const parts = partsOf(String(hotkey ?? ""));
   return parts.length <= 3 && new Set(parts).size === parts.length && parts.every((p) => p !== "Escape" && VIRTUAL.has(p)) ? parts.join("+") : "";
 }
+/** Ctrl, Alt and Shift first, as the program itself writes them. */
+export const orderedHotkey = (hotkey) => { const p = partsOf(hotkey); return [...MODIFIERS.filter((m) => p.includes(m)), ...p.filter((k) => !isModifier(k)).sort()].join("+"); };
 /** The key that opens the chat cannot send a bind: the game would open the chat too. */
 export const opensChat = (hotkey, chatKey) => Boolean(hotkey) && !isGlobal(hotkey) && partsOf(hotkey).includes(chatKey);
 

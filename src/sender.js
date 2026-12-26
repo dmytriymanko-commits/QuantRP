@@ -18,7 +18,10 @@ export function createSender({ keyboard, sleep, onState = () => {} }) {
       if (!keyboard.inGame()) return T("Гра вже не на екрані, тож біндер зупинився.");
       await keyboard.write(step.say, settings.mode);
       await sleep(60);
-      if (!job.bind.enter) return;
+      if (!job.bind.enter) {
+        for (let i = 0; i < (step.back ?? 0); i++) { keyboard.press("Left"); if (i % 4 === 3) await sleep(8); }
+        return;
+      }
       keyboard.press("Enter");
       if (job.steps.slice(i + 1).some((s) => s.say) && !job.steps[i + 1].wait) await pause(job, settings.lineDelay);
       if (job.stopped) return;

@@ -37,7 +37,16 @@ export function missing(text, profile = {}) {
   return [...new Set(used.filter((name) => name in have && !have[name]?.trim()))];
 }
 
-/** Each line is one message; "[пауза 3]" on its own line waits that many seconds. */
+/** "{?LSPD|FIB|EMS}" asks which one to write before the text goes. */
+const CHOICE = /\{\?([^{}]*)\}/g;
+export const choicesOf = (text) => [...text.matchAll(CHOICE)].map((m) => m[1].split("|").map((o) => o.trim()));
+/** Puts the chosen options in, the first one where nothing was chosen. */
+export function choose(text, picks = []) {
+  let i = 0;
+  return text.replace(CHOICE, (_, all) => { const options = all.split("|").map((o) => o.trim()); return options[picks[i++]] ?? options[0]; });
+}
+
+/** "{|}" is where the cursor stands when the text waits in the chat: `back` is how far that is from the end. Each line is one message; "[пауза 3]" on its own line waits that many seconds. */
 export function steps(text, profile, now) {
   const out = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -45,7 +54,10 @@ export function steps(text, profile, now) {
     if (!line) continue;
     const pause = /^\[\s*(?:пауза|pause)\s+(\d+(?:[.,]\d+)?)\s*\]$/i.exec(line);
     if (pause) out.push({ wait: Math.min(60, Number(pause[1].replace(",", "."))) * 1000 });
-    else out.push({ say: fill(line, profile, now).replace(/\s+/g, " ").trim() });
+    else {
+      const [head, ...rest] = fill(line, profile, now).replace(/\s+/g, " ").trim().split("{|}"), tail = rest.join("");
+      out.push({ say: head + tail, ...tail && { back: tail.length } });
+    }
   }
   return out;
 }
@@ -55,12 +67,12 @@ const text = (value, limit) => String(value ?? "").trim().slice(0, limit);
 export function cleanBind(input, taken = {}, chatKey = "") {
   const bind = {
     id: text(input.id, 40), title: text(input.title, LIMIT.title), folder: text(input.folder, LIMIT.folder),
-    text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
+    ...input.group && { group: text(input.group, LIMIT.folder) }, text: withoutRank(text(input.text, LIMIT.text)), hotkey: text(input.hotkey, 40), enter: input.enter !== false,
   };
   if (input.image !== undefined) {
     if (!isPicture(input.image)) return { error: T("Оберіть зображення.") };
-    const place = Number(input.place ?? 4), scale = Number(input.scale ?? 0.5);
-    Object.assign(bind, { text: "", image: input.image, place: Number.isInteger(place) && place >= 0 && place < 9 ? place : 4, scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.1, scale)) : 0.5 });
+    const place = Number(input.place ?? 4), scale = Number(input.scale ?? 0.5), opacity = Number(input.opacity ?? 1);
+    Object.assign(bind, { text: "", image: input.image, place: Number.isInteger(place) && place >= 0 && place < 9 ? place : 4, scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.1, scale)) : 0.5, opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.2, opacity)) : 1 });
     bind.title ||= T("Зображення");
   } else if (!steps(bind.text).some((s) => s.say)) return { error: T("Напишіть хоча б один рядок, який піде в чат.") };
   if (!bind.title) bind.title = steps(bind.text).find((s) => s.say).say.slice(0, 40);
