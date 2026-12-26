@@ -19,7 +19,7 @@ export const SYSTEM = {
 /** Texts that come from the site's own side. */
 export const SERVER = ["Сайт запущено", "Помилка на сайті"];
 
-const PAGES = { binder: "Біндер", laws: "Законодавча база", rules: "Правила сервера", timers: "Таймери", notes: "Блокнот", profile: "Профіль", settings: "Налаштування", news: "Що нового?", idea: "Поділитись ідеєю" };
+const PAGES = { home: "Головна", binder: "Біндер", laws: "Законодавча база", rules: "Правила сервера", timers: "Таймери", notes: "Блокнот", profile: "Профіль", settings: "Налаштування", news: "Що нового?", idea: "Поділитись ідеєю" };
 const SETTINGS = {
   look: "вигляд", wall: "колір обоїв", pen: "колір акценту", font: "шрифт", nav: "меню", binds: "список біндів", corners: "кути", size: "розмір планшета", opacity: "прозорість", text: "розмір шрифту", icons: "розмір іконок", order: "порядок розділів",
   mode: "спосіб введення", openDelay: "пауза після відкриття чату", lineDelay: "пауза між повідомленнями", notifyLaws: "сповіщення про закони", timerSound: "звук таймерів", timerPlace: "місце таймерів", showKey: "клавіша планшета", powerKey: "клавіша біндера", lawsKey: "клавіша законів", wheelKey: "клавіша колеса", chatKey: "клавіша чату",

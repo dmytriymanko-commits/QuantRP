@@ -59,8 +59,7 @@ const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new
 const NAV = [["binder", T("Біндер"), "binder"], ["laws", T("Законодавча база"), "laws"], ["rules", T("Правила сервера"), "rules"], ["timers", T("Таймери"), "timers"], ["notes", T("Блокнот"), "notes"]];
 /** The administrator closes and opens sections for everybody. A closed one opens only for them; whatever people keep there stays. */
 const hidden = (page) => (state.user?.closed ?? ["binder"]).includes(page), closed = (page) => hidden(page) && !state.user?.admin;
-const home = () => inOrder(NAV, state.settings.order).map(([id]) => id).find((id) => !closed(id)) ?? "laws";
-const at = { page: home(), folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: home(), note: "", find: "", goto: "" };
+const at = { page: "home", folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: "home", note: "", find: "", goto: "" };
 // The books from the forum are shown the same way. What is open and looked for in the other one waits on the shelf.
 const BOOKS = {
   laws: { count: T("Законів зі змінами"), often: T("Планшет звіряє тексти з форумом щодня о 00:01. Зміни буде виділено кольором, доки ви не натиснете «Ознайомився»."), search: T("Пошук у законодавчій базі"), choose: T("Оберіть закон зліва"), loading: T("Завантажую законодавчу базу"), none: T("Законів ще немає"), fresh: T("Це новий закон."), gone: T("Цей закон прибрали з форуму. Після ознайомлення він зникне зі списку.") },
@@ -80,7 +79,7 @@ function keep(now) {
   if (!state.user || ASK || WHEEL) return;
   const books = { ...shelf, [book]: { law: at.law, query: at.query } };
   for (const b in books) books[b] = { law: books[b].law, query: books[b].query };
-  const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? home() : at.page, news: at.page === "news", folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, note: at.note, before: at.before }, text = JSON.stringify(view);
+  const view = ALONE ? { page: at.page, books } : { page: at.page === "news" ? "home" : at.page, news: at.page === "news", folder: at.folder, tab: at.tab, books, edit: at.edit, idea: at.idea, note: at.note, before: at.before }, text = JSON.stringify(view);
   if (text === kept) return;
   clearTimeout(keeping);
   const save = () => { kept = text; return call("view", ALONE ? "laws" : "main", view); };
@@ -130,7 +129,7 @@ function logo() {
   return svg;
 }
 function brand(big) {
-  return h(big ? "div.brand" : "button.brand", { "aria-label": "Dodatok by Lil Beagle", onclick: tap }, logo(), h("span", "Dodatok"), h("small", "by Lil Beagle"));
+  return h(big ? "div.brand" : "button.brand", { "aria-label": big ? "Dodatok by Lil Beagle" : T("Dodatok, головна сторінка"), title: big ? "" : T("Головна сторінка"), "aria-current": !big && at.page === "home" && "page", onclick: () => { tap(); if (!big && at.page !== "home") open("home"); } }, logo(), h("span", "Dodatok"), h("small", "by Lil Beagle"));
 }
 /** Five quick taps on the logo or the signature let the beagle out. */
 function tap() {
@@ -918,9 +917,36 @@ function cloudTab() {
   ].filter(Boolean);
 }
 
+// ---- The home page. Every open section tells what is going on in it, in the order of the menu.
+function homePage() {
+  const hour = new Date().getHours(), hello = hour < 5 ? T("Доброї ночі") : hour < 12 ? T("Доброго ранку") : hour < 18 ? T("Доброго дня") : T("Доброго вечора");
+  const open_ = (id) => !closed(id), nav = inOrder(NAV, state.settings.order).filter(([id]) => open_(id));
+  const line = (text, go, ...rest) => h("li", h("button.go", { onclick: go }, h("span", text), ...rest));
+  const none = (text) => h("p.hint", text);
+  const shelfOf = (id) => {
+    const L = state[id], news = L.list.filter((l) => l.kind);
+    return news.length ? h("ul", news.slice(0, 4).map((l) => line(l.title, () => follow(`${id}:${l.id}`), h("span.mark", MARK[l.kind]))), news.length > 4 && line(T`Ще ${news.length - 4}`, () => open(id)))
+      : none(L.busy ? T("Перевіряю форум") : L.checkedAt ? T`Змін немає. Звірено ${when.format(L.checkedAt)}` : T("Ще не звірено"));
+  };
+  const INSIDE = {
+    laws: () => shelfOf("laws"), rules: () => shelfOf("rules"),
+    binder: () => none(state.binds.length ? T`У вас ${plural(state.binds.length, T("бінд"), T("бінди"), T("біндів"))}` : T("Біндів ще немає")),
+    timers: () => state.timers.length ? h("ul", [...state.timers].sort((a, b) => Boolean(b.end) - Boolean(a.end)).slice(0, 4).map((t) => h("li.clocked", h("span", t.title), t.end ? countdown(t.end) : h("strong.count-down", lasts(t.seconds)),
+      h("button.tool", { onclick: () => call("timer", t.id), title: t.end ? T("Зупинити") : T("Запустити"), "aria-label": `${t.end ? T("Зупинити") : T("Запустити")}: ${t.title}` }, icon(t.end ? "stop" : "play"))))) : none(T("Таймерів ще немає")),
+    notes: () => state.notes.length ? h("ul", [...state.notes].sort((a, b) => b.at - a.at).slice(0, 3).map((n) => { const [title, ...rest] = n.text.trim().split("\n"); return line(title.slice(0, 80) || T("Порожня нотатка"), () => { at.note = n.id; open("notes"); }, rest.length > 0 && h("small", rest.join(" ").slice(0, 120))); })) : none(T("Нотаток ще немає")),
+  };
+  const tile = (title, i, go, inside) => h("section.tile", h("h2", h("button", { onclick: go }, icon(i), h("span", title))), inside);
+  const stars = state.stars.filter((s) => open_(s.book)).slice(0, 4), told = state.told, [latest] = state.news;
+  return h("section.page", h("div.head", h("h1", `${hello}, ${state.user.name}!`)), h("div.home.scroll",
+    told && h("section.tile.wide", h("h2", T("Оголошення"), h("small", when.format(told.at))), h("p.lines", told.text)),
+    nav.map(([id, name, i]) => tile(name, i, () => open(id), INSIDE[id]())),
+    stars.length > 0 && h("section.tile", h("h2", icon("star"), h("span", T("Обране"))), h("ul", stars.map((s) => h("li.clocked", h("button.go", { onclick: () => { at.goto = s.text; follow(`${s.book}:${s.id}`); }, title: s.text.slice(0, 600) }, h("span", s.text.replace(/\s+/g, " ").slice(0, 160))), sendLaw(s.book, s.id, s.text))))),
+    latest && h("button.latest", { onclick: () => open("news") }, h("strong", T("Що нового?")), T(latest.title))));
+}
+
 const soonPage = () => h("section.page", h("div.soon", icon(NAV.find(([id]) => id === at.page)[2]), h("h1", T("В розробці..."))));
 const binder = () => at.offer ? offerPage() : at.shop ? shopPage() : at.edit ? editPage() : binderPage();
-const PAGES = { binder, laws: lawsPage, rules: lawsPage, timers: timersPage, notes: notesPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
+const PAGES = { home: homePage, binder, laws: lawsPage, rules: lawsPage, timers: timersPage, notes: notesPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
 /** The page itself, "В розробці..." where the administrator closed it, or for the administrator the page with a word about that. */
 function pageNow() {
   if (closed(at.page)) return soonPage();
@@ -935,7 +961,7 @@ async function openSection(id, close) {
   if (await ask("closeSection", id, close)) say(close ? T`Розділ «${name}» приховано від користувачів.` : T`Розділ «${name}» відкрито для всіх.`);
 }
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.shown, state.failedKeys, state.settings.on, state.scheduled, state.game], laws: () => state.laws, rules: () => state.rules, timers: () => at.timer ? 0 : [state.timers, state.settings.timerSound, state.settings.timerPlace], notes: () => 0, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk === "sections" && state.user.closed, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update, at.tab === "forum" && [state.laws, state.rules], at.tab === "cloud" && state.cloud], news: () => state.news };
+const NEEDS = { home: () => [new Date().getHours(), state.user, state.told, state.laws, state.rules, state.timers, state.notes, state.stars, state.binds.length, state.news[0]?.version], binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.shown, state.failedKeys, state.settings.on, state.scheduled, state.game], laws: () => state.laws, rules: () => state.rules, timers: () => at.timer ? 0 : [state.timers, state.settings.timerSound, state.settings.timerPlace], notes: () => 0, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk === "sections" && state.user.closed, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update, at.tab === "forum" && [state.laws, state.rules], at.tab === "cloud" && state.cloud], news: () => state.news };
 /** What the administrator wants everybody to know stands above any page until it is read. */
 function showNotice() {
   const box = $("notice");
@@ -980,7 +1006,7 @@ function render(force) {
 onState(async (next) => {
   // Whoever comes for the first time begins by choosing a look.
   const came = !state.user && next.user;
-  if (came) { at.page = next.settings.look ? home() : "settings"; at.tab = "interface"; sideKey = null; }
+  if (came) { at.page = next.settings.look ? "home" : "settings"; at.tab = "interface"; sideKey = null; }
   state = next;
   if (came) await restore();
   if (state.user && !WHEEL) await freshen();
