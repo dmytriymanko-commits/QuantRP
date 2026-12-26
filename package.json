@@ -1,7 +1,7 @@
 {
   "name": "dodatok",
   "productName": "Dodatok",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Біндер-планшет для Quant RP by Lil Beagle",
   "author": "Lil Beagle",
   "private": true,
@@ -11,13 +11,15 @@
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "dist": "electron-builder --win --publish never",
-    "test:windows": "node test/typing.win.js && electron test/picture.win.js"
+    "test:windows": "node test/typing.win.js && electron test/picture.win.js",
+    "test:packed": "node test/packed.win.js"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
     "koffi": "^3.5.1"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
@@ -33,6 +35,12 @@
       "ui/**",
       "build/icon.png"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
     "directories": {
       "output": "dist"
     },

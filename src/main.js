@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, protocol, safeStorage, screen, shell } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, dialog, globalShortcut, ipcMain, nativeImage, protocol, safeStorage, screen, session, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import { format } from "node:util";
@@ -35,7 +35,9 @@ import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 }, ASK_SIZE = { width: 680, height: 400 }, TIMERS_SIZE = { width: 250, height: 300 };
 const setFiles = (...extensions) => [{ name: T("Профіль біндів"), extensions }];
 const BOOK_AGAIN = 30 * 60_000, SITE_EVERY = 60_000, GLANCE = 5000;
-if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
+// Only for the tests: an installed program takes no orders from its surroundings.
+const testing = app.isPackaged ? {} : process.env;
+if (testing.BINDER_DATA) app.setPath("userData", testing.BINDER_DATA);
 protocol.registerSchemesAsPrivileged([{ scheme: "picture", privileges: { standard: true, secure: true } }]);
 app.setAppUserModelId("ua.lilbeagle.dodatok");
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
@@ -48,6 +50,9 @@ async function start() {
     delete p.profile.rank; store.save();
   }
   for (const p of Object.values(store.data.people ?? {})) if (!p.ownFolders) { p.binds = ownFolders(p.binds ?? []); p.ownFolders = true; store.save(); }
+  // The windows of the program need neither the camera nor the place nor anything else a page may ask for.
+  session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   const settings = store.data.settings = { ...DEFAULTS, ...store.data.settings };
   setLang(settings.lang);
   const pictures = createPictures(join(app.getPath("userData"), "pictures"));
@@ -79,7 +84,7 @@ async function start() {
   const titleOf = (book, id) => books[book]?.library.data.topics[id]?.title ?? "";
 
   // Two books come from the forum: the laws and the rules of the server.
-  const place = process.env.BINDER_FORUM ? { listUrl: process.env.BINDER_FORUM, gap: 50, patience: 4000 } : {};
+  const place = testing.BINDER_FORUM ? { listUrl: testing.BINDER_FORUM, gap: 50, patience: 4000 } : {};
   const books = Object.fromEntries(["laws", "rules"].map((name) => [name, {
     library: openStore(join(app.getPath("userData"), `${name}.json`), Laws.emptyLaws), forum: createForum({ ...place, rules: name === "rules" }), lastTry: 0,
     state: { busy: false, problem: "", done: 0, total: 0 },
