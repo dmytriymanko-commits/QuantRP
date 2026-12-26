@@ -241,7 +241,7 @@ test("a .protocol file of another binder comes over whole, and what cannot is na
   const { list, left } = readBinds(file);
   assert.deepEqual(list.map((b) => [b.folder, b.group, b.title, b.hotkey]), [["Патруль", "Основне", "А", "Ctrl+5"], ["Патруль", "Основне", "Б", ""], ["Патруль", "Шпаргалки", "КК", "PageUp"]]);
   assert.deepEqual([list[1].enter, list[2].place, list[2].opacity], [false, 0, 0.9]);
-  assert.deepEqual(left, ["надсилання за розкладом: 1", "невідомі клавіші: 1", "записи невідомого виду: 2"]);
+  assert.deepEqual(left, ["невідомі клавіші: 1", "записи невідомого виду: 2"]);
   const pics = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "p")), opts = { taken: {}, chatKey: "T", pictures: pics };
   const some = addBinds(list, [], opts); assert.equal(some.added, 2, "a picture that did not come is not added");
   list[2].picture = Buffer.from("GIF89a..."); const more = addBinds(list, some.binds, opts); assert.deepEqual([more.added, more.skipped], [1, 2]);

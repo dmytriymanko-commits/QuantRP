@@ -12,7 +12,7 @@ export function theirHotkey(name) {
 const PLACES = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
 const placeOf = (name) => { const at = PLACES.indexOf(String(name).replace(/^(top|bottom)-center$/, "$1").replace(/^center-(left|right)$/, "$1")); return at < 0 ? 4 : at; };
 const THEIRS = { Insert: "Ins", PageUp: "PgUp", PageDown: "PgDn" };
-/** What their binds can and ours cannot: remembered, so that saving the set again does not lose it. */
+/** Marks of their binds. Those ours cannot do are remembered too, so that saving the set again does not lose them. */
 export const FLAGS = ["blockGameKey", "recordAfterBind", "schedulable", "screenshotAfterBind", "showInWheel"];
 /** Every set there has a name; ours without a category go under this one and come back without it. */
 const LOOSE = "Dodatok";
@@ -30,19 +30,17 @@ export function readProtocol(data) {
       const hotkey = item.hotkey ? theirHotkey(item.hotkey) : "", base = { folder: set.name === LOOSE ? "" : str(set.name), group, title, hotkey };
       if (item.hotkey && !hotkey) miss(T("невідомі клавіші"));
       if (item.type === "cheat") {
-        if (link) list.push({ ...base, link, place: placeOf(item.cheatPosition), opacity: Number.isFinite(item.cheatOpacity) ? item.cheatOpacity / 100 : 1, ...Number.isFinite(item.cheatScale) && { scale: item.cheatScale } });
+        if (link) list.push({ ...base, link, place: placeOf(item.cheatPosition), opacity: Number.isFinite(item.cheatOpacity) ? item.cheatOpacity / 100 : 1, ...Number.isFinite(item.cheatScale) && { scale: item.cheatScale }, ...item.showInWheel === true && { flags: ["showInWheel"] } });
         else miss(T("шпаргалки без картинки"));
         continue;
       }
       if (!str(item.text).trim()) { miss(T("бінди без тексту")); continue; }
       if (link) miss(T("картинка біля тексту"));
-      if (item.schedulable) miss(T("надсилання за розкладом"));
       if (item.recordAfterBind) miss(T("запис після бінда"));
       if (item.screenshotAfterBind) miss(T("знімок екрана після бінда"));
       if (item.blockGameKey) miss(T("блокування клавіші в грі"));
       if (item.trigger && item.trigger !== "press") miss(T("інший спосіб натискання"));
-      if (item.showInWheel) miss(T("колесо вибору"));
-      list.push({ ...base, text: item.text, enter: item.autoSend !== false, flags: FLAGS.filter((f) => item[f] === true) });
+      list.push({ ...base, text: item.text, enter: item.autoSend !== false, flags: FLAGS.filter((f) => item[f] === true), ...Number.isFinite(item.scheduleMinutes) && { every: item.scheduleMinutes } });
     }
   }
   if (Array.isArray(data.triggers)) for (const _ of data.triggers) miss(T("тригери"));
@@ -57,11 +55,11 @@ export function writeProtocol(binds, pictures) {
       if (group) items.push({ autoSend: false, hotkey: "", imageSrc: "", label: group, text: "", type: "divider" });
       for (const b of own) if ((b.group ?? "") === group) {
         const hotkey = b.hotkey.split(/\+(?=.)/).map((k) => THEIRS[k] ?? k).join("+");
-        if (!b.image) { items.push({ autoSend: b.enter !== false, ...Object.fromEntries(FLAGS.map((f) => [f, Boolean(b.flags?.includes(f))])), hotkey, imageSrc: "", label: b.title, text: b.text, trigger: "press", type: "bind" }); continue; }
+        if (!b.image) { items.push({ autoSend: b.enter !== false, ...Object.fromEntries(FLAGS.map((f) => [f, Boolean(b.flags?.includes(f))])), hotkey, imageSrc: "", label: b.title, ...b.every && { scheduleMinutes: b.every }, text: b.text, trigger: "press", type: "bind" }); continue; }
         // A picture that came by a link leaves by it; one from this computer has no address, so it goes inside the file.
         const data = b.link ? null : pictures?.read(b.image);
         if (!b.link && !data) continue;
-        items.push({ autoSend: false, cheatOpacity: Math.round((b.opacity ?? 1) * 100), cheatPosition: PLACES[b.place ?? 4], cheatScale: b.scale, hotkey, imageSrc: b.link || `data:${typeOf(b.image)};base64,${data.toString("base64")}`, label: b.title, text: "", type: "cheat" });
+        items.push({ autoSend: false, cheatOpacity: Math.round((b.opacity ?? 1) * 100), cheatPosition: PLACES[b.place ?? 4], cheatScale: b.scale, hotkey, imageSrc: b.link || `data:${typeOf(b.image)};base64,${data.toString("base64")}`, label: b.title, ...b.flags?.includes("showInWheel") && { showInWheel: true }, text: "", type: "cheat" });
       }
     }
     return { name: folder || LOOSE, items };

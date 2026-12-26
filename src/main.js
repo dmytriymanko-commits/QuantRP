@@ -6,11 +6,13 @@ import { execFile } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { openDoor } from "./doorway.js";
+import { LINKS_MAX, LINK_KINDS, preview, vetted } from "./stranger.js";
 import { FILE_LIMIT, addBinds, fileName, readBinds, toFile } from "./bindfile.js";
 import { STARTER, choicesOf, choose, cleanBind, missing, ownFolders, withoutRank } from "./binds.js";
 import { DEFAULTS, SITE } from "./config.js";
-import { NeedsPerson, createForum } from "./forum.js";
-import { createWatcher, hotkeyFrom, isGlobal, opensChat } from "./hotkeys.js";
+import { LAWS_URL, NeedsPerson, createForum } from "./forum.js";
+import { createWatcher, hotkeyFrom, isGlobal, opensChat, partsOf } from "./hotkeys.js";
 import { actOf, createJournal, movesOf } from "./journal.js";
 import * as Laws from "./laws.js";
 import { NEWS, hasFresh, visibleNews } from "./news.js";
@@ -19,10 +21,12 @@ import { toPng } from "./convert.js";
 import { download } from "./protocol.js";
 import { createSender } from "./sender.js";
 import { install, packed } from "./shop.js";
-import { codeOf, createSite, newSecret } from "./site.js";
+import { createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
+import { createSchedule, minutes } from "./schedule.js";
 import { startUpdates } from "./updates.js";
 import { LANGS, T, setLang } from "../ui/lang.js";
+import { WHEEL, WHEEL_MOST, spokeOf } from "../ui/wheel.js";
 import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
 const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 }, ASK_SIZE = { width: 680, height: 400 };
@@ -52,7 +56,9 @@ async function start() {
     return new Response(data, { headers: { "content-type": typeOf(id) } });
   });
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
-  let user = store.data.session?.user ?? null, signing = null, win, lawsWin, askWin, asking = null, tray, quitting = false, lastUse = Date.now();
+  // What the person is looking through before adding it: a file, a profile of the shop.
+  let offered = null, looked = null;
+  let user = store.data.session?.user ?? null, signing = null, win, lawsWin, askWin, wheelWin, asking = null, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
   // ---- The journal for the administrator
   const journal = createJournal({
@@ -78,9 +84,25 @@ async function start() {
 
   const keyboard = process.platform === "win32"
     ? (await import("./keys.js")).createKeyboard({ games: () => settings.games, clipboard })
-    : { inGame: () => false, frontName: () => "", found: () => false, down: () => new Set(), needsAdmin: () => false, focusGame: async () => false, press() {}, releaseModifiers: async () => {}, write: async () => {} };
+    : (await import("./nokeys.js")).createKeyboard();
   const watcher = createWatcher();
   const sender = createSender({ keyboard, sleep, onState: ({ problem, left }) => { if (left) watcher.chatLeftOpen(Date.now()); if (problem) { note(problem, "error"); sys("bind", problem); } push(); } });
+
+  // ---- Binds that go by themselves
+  const schedule = createSchedule({
+    ready: () => Boolean(user && settings.on && inGame && !asking && !wheel && !choosing && !sender.running() && !keyboard.needsAdmin() && !watcher.typing(Date.now())),
+    async send(id) {
+      const bind = mine().binds.find((b) => b.id === id);
+      const why = !bind ? "" : missing(bind.text, mine().profile).length ? T("Заповніть профіль.") : unfit(bind);
+      if (!bind || why || shutBinder()) { schedule.stop(id); if (why) note(T`Розклад «${bind.title}» зупинено. ${why}`, "error"); return push(); }
+      act("fire", `«${bind.title}», за розкладом`); push();
+      await sender.send(bind, mine().profile, settings);
+    },
+  });
+  /** Why a bind cannot send itself, in words. */
+  const unfit = (bind) => bind.image ? T("Зображення не надсилається в чат.") : choicesOf(bind.text).length ? T("Бінд із вибором варіанта сам не надсилається.") : bind.enter === false ? T("Увімкніть у бінді «Надсилати одразу».") : "";
+  /** The administrator has hidden "Біндер": its new parts wait together with it. */
+  const shutBinder = () => !user?.admin && (user?.closed ?? ["binder"]).includes("binder");
 
   /** This person's binds and profile. */
   function mine() {
@@ -90,11 +112,11 @@ async function start() {
 
   // ---- What the tablet shows
   function snapshot() {
-    const base = { version: app.getVersion(), user, code: signing?.code ?? "", settings };
+    const base = { version: app.getVersion(), user, signing: Boolean(signing), settings };
     if (!user) return base;
     const me = mine();
     return {
-      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, asking, failedKeys,
+      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, asking, scheduled: schedule.list(), wheel: wheel && { n: wheel.n, pick: wheel.pick, items: wheel.items.map(({ title, image }) => ({ title, image })) }, failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
       notice: user.notice && user.notice.id !== me.noticeRead ? user.notice : null, news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       ...Object.fromEntries(Object.entries(books).map(([name, { state, library }]) => [name, { ...state, checkedAt: library.data.checkedAt, list: Laws.list(library.data) }])),
@@ -102,7 +124,7 @@ async function start() {
   }
   let pushing;
   function push() { clearTimeout(pushing); pushing = setTimeout(() => { const now = snapshot(); for (const w of windows()) w.webContents.send("state", now); }, 15); }
-  const windows = () => [win, lawsWin, askWin].filter((w) => w && !w.isDestroyed());
+  const windows = () => [win, lawsWin, askWin, wheelWin].filter((w) => w && !w.isDestroyed());
   function note(text, kind = "info", go) { win?.webContents.send("note", { text, kind, go }); }
 
   // ---- The window
@@ -138,7 +160,7 @@ async function start() {
   }
   const scaled = (size) => ({ width: Math.round(size.width * settings.size), height: Math.round(size.height * settings.size) });
   function resize() {
-    for (const w of windows()) { w.setResizable(true); w.setSize(...Object.values(scaled(w === win ? SIZE : w === askWin ? ASK_SIZE : LAWS_SIZE))); w.setResizable(false); w.webContents.setZoomFactor(settings.size); }
+    for (const w of windows()) { w.setResizable(true); w.setSize(...Object.values(scaled(w === win ? SIZE : w === askWin ? ASK_SIZE : w === wheelWin ? WHEEL : LAWS_SIZE))); w.setResizable(false); w.webContents.setZoomFactor(settings.size); }
   }
   const fade = () => { for (const w of windows()) w.setOpacity(settings.opacity); };
 
@@ -162,6 +184,35 @@ async function start() {
     askWin = makeWindow(ASK_SIZE, "askPlace", T("Оберіть варіант"), "ask");
     askWin.once("ready-to-show", appear);
     askWin.on("close", (event) => { if (!quitting && user) { event.preventDefault(); closed.askClose(); } });
+  }
+
+  // ---- The wheel: hold its key, point with the mouse, let go
+  let wheel = null, turns = 0;
+  function makeWheel() { if (!wheelWin || wheelWin.isDestroyed()) wheelWin = makeWindow(WHEEL, "wheelPlace", T("Колесо біндів"), "wheel"); return wheelWin; }
+  function openWheel() {
+    if (wheel || asking) return;
+    const items = mine().binds.filter((b) => b.flags?.includes("showInWheel")).slice(0, WHEEL_MOST);
+    if (!items.length) return note(T("У колесі ще немає біндів. Відкрийте бінд і позначте «Показувати в колесі»."), "error", "binder");
+    const w = makeWheel(), { width, height } = scaled(WHEEL), at = screen.getCursorScreenPoint(), { bounds: s } = screen.getDisplayNearestPoint(at);
+    const x = Math.round(Math.min(s.x + s.width - width, Math.max(s.x, at.x - width / 2))), y = Math.round(Math.min(s.y + s.height - height, Math.max(s.y, at.y - height / 2)));
+    w.setBounds({ x, y, width, height });
+    wheel = { n: ++turns, items, pick: -1, keys: partsOf(settings.wheelKey), middle: { x: x + width / 2, y: y + height / 2 } }; push();
+    // The game lets the mouse go only when it is not in front.
+    w.show(); w.setAlwaysOnTop(true, "screen-saver"); w.moveTop(); w.focus();
+    wheel.timer = setInterval(turnWheel, 15);
+  }
+  function turnWheel() {
+    const down = keyboard.down(), at = screen.getCursorScreenPoint(), { middle, items, keys } = wheel;
+    if (down.has("Escape")) return closeWheel(false);
+    const pick = spokeOf((at.x - middle.x) / settings.size, (at.y - middle.y) / settings.size, items.length);
+    if (pick !== wheel.pick) { wheel.pick = pick; push(); }
+    if (!keys.every((k) => down.has(k))) closeWheel(true);
+  }
+  async function closeWheel(take) {
+    const { timer, items, pick } = wheel; clearInterval(timer);
+    wheel = null; wheelWin.hide(); push();
+    const there = await keyboard.focusGame();
+    if (take && there && items[pick]) await fire(items[pick].id);
   }
 
   // ---- A picture above the game. The mouse and the keys go through it.
@@ -194,7 +245,7 @@ async function start() {
   function hide() { const back = win.isFocused(); win.hide(); act("hide"); if (back) keyboard.focusGame(); }
   /** When other windows may cover the tablet, the key first brings it to the front. */
   const toggle = () => win.isVisible() && (settings.onTop || win.isFocused()) ? hide() : show();
-  function power(on = !settings.on) { settings.on = on; if (!on) { sender.stop(); hidePicture(); } store.save(); hotkeys(); trayMenu(); push(); act("power", on ? "увімкнув" : "вимкнув"); }
+  function power(on = !settings.on) { settings.on = on; if (!on) { sender.stop(); schedule.stop(); hidePicture(); } store.save(); hotkeys(); trayMenu(); push(); act("power", on ? "увімкнув" : "вимкнув"); }
 
   function trayMenu() {
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -211,6 +262,7 @@ async function start() {
     if (settings.showKey) wanted[settings.showKey] = toggle;
     if (user && settings.lawsKey && (inGame || windows().some((w) => w.isFocused()))) wanted[settings.lawsKey] = toggleLaws;
     if (user && settings.powerKey && (inGame || win?.isFocused())) wanted[settings.powerKey] = () => power();
+    if (user && settings.on && settings.wheelKey && inGame && !shutBinder()) { wanted[settings.wheelKey] = openWheel; makeWheel(); }
     if (user && settings.on && inGame) for (const b of mine().binds) if (b.hotkey) wanted[b.hotkey] = () => fire(b.id);
     // While a new key is being chosen, the old ones must reach the form.
     if (choosing) for (const k of Object.keys(wanted)) delete wanted[k];
@@ -231,12 +283,12 @@ async function start() {
   }
   let choosing = false;
   function watchKeys() {
-    if (!inGame || !watched.size) return;
+    if (!inGame || (!watched.size && !schedule.size)) return;
     const hotkey = watcher.step(keyboard.down(), Object.keys(actions), { chatKey: settings.chatKey, sending: Boolean(sender.running()), now: Date.now() });
     if (watched.has(hotkey)) actions[hotkey]?.();
   }
   function takenKeys(except) {
-    const taken = { [settings.showKey]: T("показати або приховати планшет"), [settings.powerKey]: T("увімкнути або вимкнути біндер"), [settings.lawsKey]: T("відкрити закони в грі") };
+    const taken = { [settings.showKey]: T("показати або приховати планшет"), [settings.powerKey]: T("увімкнути або вимкнути біндер"), [settings.lawsKey]: T("відкрити закони в грі"), [settings.wheelKey]: T("відкрити колесо біндів") };
     for (const b of mine().binds) if (b.hotkey && b.id !== except) taken[b.hotkey] = `«${b.title}»`;
     delete taken[""]; delete taken[except];
     return taken;
@@ -327,7 +379,7 @@ async function start() {
   const seal = (secret) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(secret).toString("base64") : "";
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
-  function leave() { sender.stop(); hidePicture(); user = null; lawsWin?.destroy(); lawsWin = null; askWin?.destroy(); askWin = asking = null; store.data.session = null; store.save(); hotkeys(); push(); }
+  function leave() { sender.stop(); schedule.stop(); hidePicture(); if (wheel) { clearInterval(wheel.timer); wheel = null; } wheelWin?.destroy(); wheelWin = null; user = null; lawsWin?.destroy(); lawsWin = null; askWin?.destroy(); askWin = asking = null; store.data.session = null; offered = looked = null; store.save(); hotkeys(); push(); }
   /** An announcement of the administrator: it stands on the tablet until it is read, and Windows shows it once when the tablet is hidden. */
   function tell(before) {
     const { notice } = user;
@@ -362,15 +414,17 @@ async function start() {
     async signIn() {
       signing?.abort();
       const secret = newSecret(), mineNow = signing = new AbortController();
-      mineNow.code = codeOf(secret); push();
+      let door; push();
       try {
-        await shell.openExternal(site.page(secret));
+        door = await openDoor((ticket) => site.claim(secret, ticket));
+        if (mineNow.signal.aborted) return;
+        await shell.openExternal(site.page(secret, door.port));
         const who = await site.wait(secret, { signal: mineNow.signal });
         if (!who) return;
         if (who.blocked !== undefined) return shut(who.blocked);
         user = who; store.data.session = { user, secret: seal(secret) }; mine(); store.save(); hotkeys(); act("signIn"); show(); booksOnTime();
       } catch (e) { return { error: e.message }; }
-      finally { if (signing === mineNow) signing = null; push(); }
+      finally { door?.close(); if (signing === mineNow) signing = null; push(); }
     },
     cancelSignIn() { signing?.abort(); },
   };
@@ -399,12 +453,16 @@ async function start() {
       const me = mine(), { bind, error } = cleanBind(input, takenKeys(input.id), settings.chatKey);
       if (error) return { error };
       if (bind.image && !pictures.has(bind.image)) return { error: T("Оберіть зображення.") };
-      hidePicture(bind.id);
+      const flags = (on, name) => on ? [name] : [], marks = [...flags(input.wheel, "showInWheel"), ...flags(input.scheduled && !bind.image, "schedulable")];
+      if (input.wheel && me.binds.filter((b) => b.id !== bind.id && b.flags?.includes("showInWheel")).length >= WHEEL_MOST) return { error: T`У колесі вже ${WHEEL_MOST} біндів. Приберіть звідти зайвий.` };
+      if (marks.includes("schedulable") && unfit(bind)) return { error: unfit(bind) };
+      if (marks.includes("schedulable")) bind.every = minutes(input.every);
+      schedule.stop(bind.id); hidePicture(bind.id);
       const at = me.binds.findIndex((b) => b.id === bind.id);
-      if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else {
+      if (at < 0) me.binds.push({ ...bind, id: randomUUID(), ...marks.length && { flags: marks } }); else {
         if (me.binds[at].folder !== bind.folder) delete bind.group;
-        const { from, flags, link, image } = me.binds[at];
-        me.binds[at] = { ...bind, from, flags, ...image === bind.image && { link } };
+        const { from, flags: old = [], link, image } = me.binds[at], flags = [...old.filter((f) => !["showInWheel", "schedulable"].includes(f)), ...marks];
+        me.binds[at] = { ...bind, from, ...flags.length && { flags }, ...image === bind.image && { link } };
       }
       store.save(); hotkeys(true); push();
     },
@@ -417,7 +475,17 @@ async function start() {
         return id ? { id } : { error: T("Не вдалося відкрити це зображення. Збережіть його як PNG або JPG і спробуйте ще раз.") };
       } catch (e) { console.error("picture:", e.message); return { error: T("Не вдалося зберегти зображення на диск.") }; }
     },
-    deleteBind(id) { hidePicture(id); if (sender.running() === id) sender.stop(); const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
+    deleteBind(id) { hidePicture(id); schedule.stop(id); if (sender.running() === id) sender.stop(); const me = mine(); me.binds = me.binds.filter((b) => b.id !== id); store.save(); hotkeys(true); push(); },
+    schedule(id) {
+      const bind = mine().binds.find((b) => b.id === id);
+      if (!bind) return;
+      if (schedule.has(id)) { schedule.stop(id); return push(); }
+      if (!settings.on) return { error: T("Біндер вимкнено. Увімкніть його кнопкою вгорі.") };
+      const why = unfit(bind) || (missing(bind.text, mine().profile).length ? T("Заповніть профіль.") : "");
+      if (why) return { error: why };
+      schedule.start(id, bind.every); push();
+    },
+    scheduleStop() { schedule.stop(); push(); },
     choosing(on) { choosing = Boolean(on); hotkeys(true); },
     hotkey(codes, except, everywhere) {
       const got = hotkeyFrom(codes, everywhere);
@@ -441,33 +509,45 @@ async function start() {
         if ((await stat(filePaths[0])).size > FILE_LIMIT) return { error: T("Файл завеликий для профілю біндів.") };
         text = await readFile(filePaths[0], "utf8");
       } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося прочитати файл.") }; }
-      const file = readBinds(text), links = file.list?.filter((b) => b?.link) ?? [], failed = [];
+      const file = readBinds(text);
       if (file.error) return file;
-      const far = links.filter((b) => !b.link.startsWith("data:")).length;
-      if (far) note(T`Завантажую зображення: ${far}`);
-      await Promise.all(links.map(async (b) => {
-        const got = await download(b.link), bytes = got && (kindOf(got) ? got : await toPng(got, "a.tiff"));
-        if (!bytes) return void failed.push(b.title);
+      offered = { ...file, name: basename(filePaths[0]) };
+      const items = preview(file.list);
+      return { offer: { name: offered.name, items, far: Math.min(items.filter((b) => b.host).length, LINKS_MAX), left: file.left ?? [] } };
+    },
+    /** Adds the file the person has just looked through; its keys and the pictures from other sites only with their word. */
+    async bindsAdd({ keys, links } = {}) {
+      const file = offered;
+      offered = null;
+      if (!file) return { canceled: true };
+      const { binds: list, bare } = vetted(file.list, keys === true), pictured = list.filter((b) => b?.link), failed = [];
+      const near = pictured.filter((b) => b.link.startsWith("data:")), far = pictured.filter((b) => !b.link.startsWith("data:")), wanted = links === true ? far.slice(0, LINKS_MAX) : [];
+      if (wanted.length) note(T`Завантажую зображення: ${wanted.length}`);
+      await Promise.all([...near, ...wanted].map(async (b) => {
+        const bytes = await download(b.link), kind = bytes && kindOf(bytes);
+        if (!kind || (wanted.includes(b) && !LINK_KINDS.includes(kind))) return void failed.push(b.title);
         // As large as it was drawn, if the screen has the room: small print must stay readable.
         const image = nativeImage.createFromBuffer(bytes).getSize(), { bounds, scaleFactor } = screen.getPrimaryDisplay();
         Object.assign(b, { picture: bytes, scale: b.scale ?? (image.width ? Math.max(image.width / scaleFactor / bounds.width, image.height / scaleFactor / bounds.height) : 0.6) });
       }));
       if (!user) return { canceled: true };
-      const me = mine(), { binds, ...done } = addBinds(file.list, me.binds, { pictures, taken: takenKeys(), chatKey: settings.chatKey });
-      Object.assign(done, { failed, left: file.left });
-      if (done.error) return failed.length ? { error: T`Не вдалося завантажити зображення: ${failed.join(", ")}.` } : done;
+      const me = mine(), { binds, ...done } = addBinds(list, me.binds, { pictures, taken: takenKeys(), chatKey: settings.chatKey });
+      const spokes = binds?.filter((b) => b.flags?.includes("showInWheel")).length ?? 0, unasked = far.length - wanted.length;
+      Object.assign(done, { failed, bare, unasked, left: spokes > WHEEL_MOST ? [...file.left ?? [], T`у колесі лише перші ${WHEEL_MOST} біндів з ${spokes}`] : file.left });
+      if (done.error) return failed.length ? { error: T`Не вдалося завантажити зображення: ${failed.join(", ")}.` } : unasked ? { error: T("У файлі лише зображення за посиланнями. Дозвольте їх завантажити.") } : done;
       me.binds = binds; store.save(); hotkeys(true); push();
       return done;
     },
     shop: () => site.api(secretNow(), "shop"),
-    shopSet: (id) => site.api(secretNow(), `shop/${Number(id)}`),
-    async shopInstall(id) {
-      const secret = secretNow(), set = await site.api(secret, `shop/${Number(id)}`);
-      if (set.error) return set;
-      const me = mine(), { binds, ...done } = install(me.binds, set, { taken: takenKeys(), chatKey: settings.chatKey });
+    async shopSet(id) { const set = await site.api(secretNow(), `shop/${Number(id)}`); looked = set.error ? null : { ...set, id: Number(id) }; return set; },
+    /** Installs exactly what the person looked through, even if its author has changed it since. */
+    async shopInstall(id, keys) {
+      if (looked?.id !== Number(id)) return { error: T("Відкрийте профіль ще раз.") };
+      const secret = secretNow(), { binds: list, bare } = vetted(looked.binds, keys === true);
+      const me = mine(), { binds, ...done } = install(me.binds, { ...looked, binds: list }, { taken: takenKeys(), chatKey: settings.chatKey });
       me.binds = binds; store.save(); hotkeys(true); push();
       site.api(secret, `shop/${Number(id)}/take`, "POST");
-      return done;
+      return { ...done, bare };
     },
     shopUninstall(id) { const me = mine(); me.binds = me.binds.filter((b) => b.from !== id); store.save(); hotkeys(true); push(); },
     shopShare: ({ id, faction, title, about, folders }) => site.api(secretNow(), "shop", "POST", { id: id || undefined, faction, title, about, binds: packed(mine().binds, folders) }),
@@ -491,6 +571,9 @@ async function start() {
       if (!r.error) { await confirmSession(); booksOnTime(); }
       return r;
     },
+    /** The administrator's rights open on this computer after the code. It goes only to the site and is kept nowhere. */
+    async adminCode(code) { const r = await site.api(secretNow(), "code", "POST", { code: String(code) }); if (!r.error) await confirmSession(); return r; },
+    adminSite: () => shell.openExternal(site.home),
     readNotice(id) { mine().noticeRead = Number(id); store.save(); push(); },
     async closeSection(id, closed) {
       const r = await site.api(secretNow(), `admin/section/${encodeURIComponent(id)}`, "POST", { closed: closed === true });
@@ -523,7 +606,7 @@ async function start() {
       else if (key === "order") { if (!Array.isArray(value) || value.length > 20 || !value.every((v) => typeof v === "string" && /^[a-z]{1,20}$/.test(v))) return; settings.order = value; }
       else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: T("Оберіть одну літеру.") }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: T`Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
-      else if (["showKey", "powerKey", "lawsKey"].includes(key)) {
+      else if (["showKey", "powerKey", "lawsKey", "wheelKey"].includes(key)) {
         if (!value && key === "showKey") return;
         const by = value && takenKeys(settings[key])[value];
         if (by) return { error: T`Ця клавіша вже зайнята: ${by}.` };
@@ -573,7 +656,7 @@ async function start() {
     law: (name, id) => Laws.read(books[name].library.data, id),
     searchLaws: (name, q) => Laws.search(books[name].library.data, String(q).slice(0, 200)),
     acknowledge(name, id) { const { library } = books[name]; Laws.acknowledge(library.data, id); library.save(); push(); },
-    openLaw(name, id) { const url = books[name].library.data.topics[id]?.url; if (url?.startsWith("https://")) shell.openExternal(url); },
+    openLaw(name, id) { const url = books[name].library.data.topics[id]?.url; if (url?.startsWith(`${new URL(LAWS_URL).origin}/`)) shell.openExternal(url); },
     update: () => updates.install(),
     checkUpdate: () => updates.check(),
     /** Where the person is: the section, the category, the open law, a half-written bind. The next start begins there. */
@@ -600,7 +683,7 @@ async function start() {
     push();
   }
   const updates = startUpdates({
-    packaged: app.isPackaged, busyAt: () => lastUse, onState: noteUpdate,
+    packaged: app.isPackaged, elevated: keyboard.elevated, busyAt: () => lastUse, onState: noteUpdate,
     beforeInstall() { quitting = true; store.data.hiddenOnce = !win.isVisible(); store.save(); },
   });
   const hidden = store.data.hiddenOnce; delete store.data.hiddenOnce;
@@ -611,7 +694,7 @@ async function start() {
   app.on("before-quit", () => { quitting = true; });
   app.on("will-quit", () => { globalShortcut.unregisterAll(); sys("stop"); journal.save(); store.data.awake = false; store.save(); });
   hotkeys(true);
-  setInterval(watchGame, 250); setInterval(watchKeys, 15);
+  setInterval(watchGame, 250); setInterval(watchKeys, 15); setInterval(schedule.tick, 1000);
   setInterval(noteGame, 5000); setTimeout(journal.flush, 3000); setInterval(journal.flush, 20_000);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
   setTimeout(() => { booksOnTime(); setInterval(booksOnTime, 20_000); }, 5000);

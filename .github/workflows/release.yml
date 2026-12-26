@@ -3,27 +3,58 @@ on:
   push:
     branches: [main]
   pull_request:
+# Whatever the libraries run while they are installed gets no right to change anything here.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
       - run: npm run test:windows
       - run: npx electron-builder --win --publish never
-      # A version is released once: the first time it reaches main. The release stays a draft until all its files are there.
-      - if: github.event_name == 'push'
+      - id: version
         shell: bash
-        env: { GH_TOKEN: "${{ github.token }}" }
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/Dodatok-Setup-*.exe
+            dist/Dodatok-Setup-*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+  # Only this part may publish, and it installs nothing.
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release, path: dist }
+      # A version is released once: the first time it reaches main. The release stays a draft until all its files are there.
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          v=$(node -p "require('./package.json').version")
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version"; exit 1; }
+          v="$VERSION"
           if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is already released"; exit 0; fi
           gh release create "v$v" "dist/Dodatok-Setup-$v.exe" "dist/Dodatok-Setup-$v.exe.blockmap" dist/latest.yml --target "$GITHUB_SHA" --title "Dodatok $v" --notes "Завантажте файл Dodatok-Setup-$v.exe і відкрийте його. Далі застосунок оновлюється сам."

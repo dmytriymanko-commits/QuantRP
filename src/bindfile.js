@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cleanBind } from "./binds.js";
 import { knownHotkey, opensChat } from "./hotkeys.js";
 import { FLAGS, publicLink, readProtocol, writeProtocol } from "./protocol.js";
+import { minutes } from "./schedule.js";
 import { T } from "../ui/lang.js";
 
 export const FILE_LIMIT = 100_000_000;
@@ -37,7 +38,7 @@ export function addBinds(list, binds, { taken, chatKey, pictures = null }) {
     if (hotkey && (used[hotkey] || opensChat(hotkey, chatKey))) { hotkey = ""; lost++; }
     if (hotkey) used[hotkey] = bind.title;
     const link = bind.image && typeof raw.link === "string" ? publicLink(raw.link) : "", flags = Array.isArray(raw.flags) ? FLAGS.filter((f) => raw.flags.includes(f)) : [];
-    added.push({ ...bind, id: randomUUID(), hotkey, ...link && { link }, ...flags.length && { flags } });
+    added.push({ ...bind, id: randomUUID(), hotkey, ...link && { link }, ...flags.length && { flags }, ...raw.every && !bind.image && { every: minutes(raw.every) } });
   }
   if (!added.length && !skipped) return { error: T("У цьому файлі немає біндів.") };
   return { binds: [...binds, ...added], added: added.length, lost, skipped, folder: new Set(added.map((b) => b.folder)).size === 1 ? added[0].folder : "" };

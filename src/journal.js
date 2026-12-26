@@ -7,10 +7,10 @@ export const ACTS = {
   signIn: "Увійшов у Dodatok", signOut: "Вийшов з облікового запису", show: "Показав планшет", hide: "Приховав планшет", quit: "Закрив програму",
   page: "Відкрив розділ", folder: "Відкрив категорію біндів", law: "Читає", search: "Шукає", lawsOpen: "Відкрив закони в грі", lawsClose: "Закрив закони в грі",
   power: "Увімкнув або вимкнув біндер", pin: "Змінив розташування поверх вікон", language: "Змінив мову", setting: "Змінив налаштування", plain: "Скинув інтерфейс", keep: "Зберіг інтерфейс", use: "Увімкнув свій інтерфейс", drop: "Видалив свій інтерфейс",
-  fire: "Надіслав бінд", picture: "Показав зображення", stop: "Зупинив бінд", bindNew: "Створив бінд", bindEdit: "Змінив бінд", bindDrop: "Видалив бінд", fileSave: "Зберіг бінди у файл", fileLoad: "Завантажив бінди з файлу",
+  fire: "Надіслав бінд", picture: "Показав зображення", stop: "Зупинив бінд", schedule: "Увімкнув або зупинив розклад", bindNew: "Створив бінд", bindEdit: "Змінив бінд", bindDrop: "Видалив бінд", fileSave: "Зберіг бінди у файл", fileLoad: "Завантажив бінди з файлу",
   shop: "Відкрив магазин", shopLook: "Переглянув профіль у магазині", shopTake: "Встановив профіль із магазину", shopOff: "Прибрав профіль магазину зі своїх біндів", shopShare: "Виклав профіль у магазин", shopDrop: "Видалив профіль із магазину",
   profile: "Змінив свій профіль", idea: "Надіслав ідею", acknowledge: "Ознайомився зі змінами", check: "Запустив перевірку форуму", refresh: "Оновив для всіх з форуму", forum: "Відкрив на форумі", update: "Натиснув «Оновити зараз»", checkUpdate: "Перевірив оновлення", game: "Змінив програми гри", asAdmin: "Перезапускає від імені адміністратора",
-  block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", section: "Приховав або відкрив розділ", noticeSend: "Надіслав оголошення всім", noticeDrop: "Прибрав оголошення", notice: "Прочитав оголошення", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
+  adminCode: "Ввів код адміністратора", block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", section: "Приховав або відкрив розділ", noticeSend: "Надіслав оголошення всім", noticeDrop: "Прибрав оголошення", notice: "Прочитав оголошення", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
 };
 export const SYSTEM = {
   start: "Програму запущено", stop: "Програму закрито", broken: "Попередній запуск обірвався", updated: "Програму оновлено", update: "Оновлення", error: "Помилка", refused: "Дію не виконано", window: "Збій вікна",
@@ -22,7 +22,7 @@ export const SERVER = ["Сайт запущено", "Помилка на сай�
 const PAGES = { binder: "Біндер", laws: "Законодавча база", rules: "Правила сервера", profile: "Профіль", settings: "Налаштування", news: "Що нового?", idea: "Поділитись ідеєю" };
 const SETTINGS = {
   look: "вигляд", wall: "колір обоїв", pen: "колір акценту", font: "шрифт", nav: "меню", binds: "список біндів", corners: "кути", size: "розмір планшета", opacity: "прозорість", text: "розмір шрифту", icons: "розмір іконок", order: "порядок розділів",
-  mode: "спосіб введення", openDelay: "пауза після відкриття чату", lineDelay: "пауза між повідомленнями", notifyLaws: "сповіщення про закони", showKey: "клавіша планшета", powerKey: "клавіша біндера", lawsKey: "клавіша законів", chatKey: "клавіша чату",
+  mode: "спосіб введення", openDelay: "пауза після відкриття чату", lineDelay: "пауза між повідомленнями", notifyLaws: "сповіщення про закони", showKey: "клавіша планшета", powerKey: "клавіша біндера", lawsKey: "клавіша законів", wheelKey: "клавіша колеса", chatKey: "клавіша чату",
 };
 const quoted = (s) => s ? `«${s}»` : "";
 const valueOf = (key, v) => key === "order" ? "" : key === "look" ? LOOKS.find((l) => l.id === v)?.name ?? "" : typeof v === "boolean" ? (v ? "увімкнено" : "вимкнено") : v === "" ? "без значення" : String(v);
@@ -37,8 +37,11 @@ export function actOf(name, args, { binds = [], titleOf = () => "" } = {}) {
     case "saveBind": return [binds.some((x) => x.id === a?.id) ? "bindEdit" : "bindNew", `${quoted(a?.title)}${a?.hotkey ? `, клавіша ${a.hotkey}` : ""}${a?.folder ? `, категорія «${a.folder}»` : ""}`];
     case "deleteBind": return ["bindDrop", bind];
     case "stop": return ["stop", ""];
+    case "schedule": return ["schedule", bind];
+    case "scheduleStop": return ["schedule", "зупинено всі"];
     case "bindsSave": return ["fileSave", a ? quoted(a) : "усі"];
-    case "bindsLoad": return (r) => ["fileLoad", `додано ${r?.added ?? 0}`];
+    case "adminCode": return ["adminCode", ""];
+    case "bindsAdd": return (r) => ["fileLoad", `додано ${r?.added ?? 0}`];
     case "shop": return ["shop", ""];
     case "shopSet": return (r) => ["shopLook", quoted(r?.title)];
     case "shopInstall": return (r) => ["shopTake", `${quoted(r?.folder) || `№${a}`}, додано ${r?.added ?? 0}`];

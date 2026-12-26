@@ -1,13 +1,12 @@
-// The tablet works for whoever is signed in on the family's site. It keeps a secret; the person agrees on the site,
-// and from then on the site answers whose tablet this is. The address the browser opens holds only the secret's hash.
+// The tablet works for whoever is signed in on the family's site. It keeps a secret; the person agrees on the site, the browser
+// brings a ticket back to this computer (src/doorway.js), and from then on the site answers whose tablet this is.
+// The address the browser opens holds only the secret's hash.
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { T } from "../ui/lang.js";
 
 export const newSecret = () => randomBytes(32).toString("base64url");
 export const keyOf = (secret) => createHash("sha256").update(secret).digest("base64url");
-/** The same letters stand on the page of the site. */
-export const codeOf = (secret) => keyOf(secret).replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase();
 
 export function createSite({ url, version = "", using = () => false, fetch = globalThis.fetch }) {
   const ask = (secret, method = "GET") => fetch(`${url}/binder/me`, { method, redirect: "manual", headers: { authorization: `Bearer ${secret}`, "x-dodatok": version, "x-dodatok-use": using() ? "1" : "0" }, signal: AbortSignal.timeout(15_000) });
@@ -21,7 +20,7 @@ export function createSite({ url, version = "", using = () => false, fetch = glo
     if (!answer.ok) throw new Error(`the site answered ${answer.status}`);
     const u = await answer.json();
     if (typeof u.id !== "string" || typeof u.name !== "string" || !u.name) throw new Error("the site sent no person");
-    return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "", ...(u.admin === true ? { admin: true, ideas: Number(u.ideas) || 0 } : {}), ...(u.refresh ? { refresh: Object.fromEntries(["laws", "rules"].filter((b) => Number.isFinite(u.refresh[b])).map((b) => [b, u.refresh[b]])) } : {}), ...(Array.isArray(u.closed) ? { closed: u.closed.map(String) } : {}), ...(u.notice?.text ? { notice: { id: Number(u.notice.id), text: String(u.notice.text), at: Number(u.notice.at) } } : {}), ...(Array.isArray(u.hidden) && u.hidden.length ? { hidden: u.hidden.map(String) } : {}) };
+    return { id: u.id, name: u.name, username: String(u.username ?? ""), avatar: /^https:\/\/cdn\.discordapp\.com\//.test(u.avatar) ? u.avatar : "", ...(u.admin === true ? { admin: true, ideas: Number(u.ideas) || 0 } : {}), ...(["enter", "set"].includes(u.code) ? { code: u.code } : {}), ...(u.refresh ? { refresh: Object.fromEntries(["laws", "rules"].filter((b) => Number.isFinite(u.refresh[b])).map((b) => [b, u.refresh[b]])) } : {}), ...(Array.isArray(u.closed) ? { closed: u.closed.map(String) } : {}), ...(u.notice?.text ? { notice: { id: Number(u.notice.id), text: String(u.notice.text), at: Number(u.notice.at) } } : {}), ...(Array.isArray(u.hidden) && u.hidden.length ? { hidden: u.hidden.map(String) } : {}) };
   }
   /** The shop, the ideas and the administrator's desk. Returns what the site sent, or {error} in words for the person. */
   async function api(secret, path, method = "GET", body) {
@@ -38,7 +37,9 @@ export function createSite({ url, version = "", using = () => false, fetch = glo
   }
   return {
     who, api,
-    page: (secret) => `${url}/binder?key=${keyOf(secret)}`,
+    page: (secret, port) => `${url}/binder?key=${keyOf(secret)}&port=${port}`,
+    home: `${url}/binder`,
+    claim: (secret, ticket) => api(secret, "claim", "POST", { ticket }),
     forget: (secret) => ask(secret, "DELETE").then(() => {}, () => {}),
     /** Asks until the person agrees. A lost connection does not end the waiting, only `signal` or the time does. */
     async wait(secret, { signal, every = 3000, until = Date.now() + 10 * 60_000 }) {

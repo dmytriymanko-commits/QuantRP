@@ -63,6 +63,8 @@ export function createWatcher() {
   return {
     /** The game has just come to the front: what is held already is not a press. */
     reset() { before = null; typing = false; waiting.clear(); },
+    /** Whether the player is writing in the chat of the game. */
+    typing: (now) => typing && now - touched <= SILENCE,
     /** A bind left its text in the chat for the player to finish. */
     chatLeftOpen(now) { typing = true; touched = now; },
     /** `down`: a set of names; `hotkeys`: all in use; `sending`: the program itself is pressing keys. */

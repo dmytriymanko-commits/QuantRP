@@ -86,7 +86,7 @@ export function createKeyboard({ games, clipboard }) {
     return true;
   };
   return {
-    inGame,
+    inGame, elevated: self,
     frontName: () => front().name ?? "",
     found: () => Boolean(game && IsWindow(game.hwnd)),
     /** The names of all keys and mouse buttons that are down now. */

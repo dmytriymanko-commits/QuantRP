@@ -5,13 +5,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDue, isWeekDue } from "../src/laws.js";
 import { NEWS } from "../src/news.js";
-import { codeOf, createSite, keyOf, newSecret } from "../src/site.js";
+import { createSite, newSecret } from "../src/site.js";
 import { ACTS, SERVER, SYSTEM, actOf, createJournal, movesOf, scrub } from "../src/journal.js";
 import { EN } from "../ui/en.js";
 import { CORNERS, LISTS, LOOKS, NAVS } from "../ui/looks.js";
+import { EVERY, LONGEST, createSchedule, minutes } from "../src/schedule.js";
+import { WHEEL_MOST, spokeAt, spokeOf } from "../ui/wheel.js";
 import { T, setLang } from "../ui/lang.js";
 import { openStore } from "../src/store.js";
 import { PENS, WALLS, contrast, inkOn, interfaceValue, penOn } from "../ui/looks.js";
+import { openDoor } from "../src/doorway.js";
+import { preview, vetted } from "../src/stranger.js";
+import { startUpdates } from "../src/updates.js";
+import { safeKey } from "../ui/keys.js";
+import { risky } from "../ui/risky.js";
+import { partOf } from "../ui/rules.js";
 
 test("this version is described in «Що нового?»", () => {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
@@ -25,8 +33,7 @@ test("waits for the person to agree on the site, through a lost connection too",
   const answers = [() => json(401, {}), () => { throw new TypeError("fetch failed"); }, () => json(200, marta)], secret = newSecret();
   const site = createSite({ url: "https://s.test", fetch: async (url, o) => { assert.equal(url, "https://s.test/binder/me"); assert.equal(o.headers.authorization, `Bearer ${secret}`); return answers.shift()(); } });
   assert.deepEqual(await site.wait(secret, { signal: new AbortController().signal, every: 1 }), marta);
-  assert.ok(!site.page(secret).includes(secret)); assert.match(site.page(secret), /\?key=[\w-]{43}$/);
-  assert.equal(codeOf("a".repeat(43)), keyOf("a".repeat(43)).replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase());
+  assert.ok(!site.page(secret, 5123).includes(secret)); assert.match(site.page(secret, 5123), /\?key=[\w-]{43}&port=5123$/);
 });
 test("only the site's own no signs a person out", async () => {
   const who = (fetch) => createSite({ url: "https://s.test", fetch }).who("x");
@@ -123,3 +130,40 @@ test("the site says which sections are closed and what everybody should read", a
   assert.deepEqual(await who({ closed: ["binder"], notice: { id: 3, text: "Увага", at: 5 } }), { ...marta, closed: ["binder"], notice: { id: 3, text: "Увага", at: 5 } });
   assert.deepEqual(await who({ closed: "binder", notice: { id: 3 } }), marta);
 });
+
+test("a scheduled bind goes at once and then every few minutes, but never while the player is busy", async () => {
+  let now = 0, free = true; const sent = [], s = createSchedule({ ready: () => free, send: async (id) => sent.push([id, now]), clock: () => now });
+  s.start("a", 10); await s.tick(); await s.tick(); assert.deepEqual(sent, [["a", 0]]);
+  now = 9 * 60_000; await s.tick(); assert.equal(sent.length, 1);
+  free = false; now = 35 * 60_000; await s.tick(); assert.equal(sent.length, 1); free = true; await s.tick(); await s.tick();
+  assert.deepEqual(sent[1], ["a", now], "what was missed goes once"); assert.equal(s.list().a, now + 10 * 60_000);
+  s.stop("a"); now *= 9; await s.tick(); assert.equal(sent.length, 2);
+  assert.deepEqual([minutes(0), minutes("x"), minutes(5.4), minutes(999)], [EVERY, EVERY, 5, LONGEST]);
+});
+test("the wheel gives the bind the mouse points at", () => {
+  for (const n of [1, 2, 5, WHEEL_MOST]) for (let i = 0; i < n; i++) { const { x, y } = spokeAt(i, n); assert.equal(spokeOf(x, y, n), i); assert.equal(spokeOf(x * .4, y * .4, n), i); }
+  assert.equal(spokeOf(3, -3, 5), -1); assert.equal(spokeOf(100, 0, 0), -1);
+});
+
+test("the browser brings the ticket only to this computer, and nothing else opens the door", async () => {
+  const got = [], door = await openDoor(async (t) => { got.push(t); return t.startsWith("b") ? { error: "old" } : {}; }), url = `http://127.0.0.1:${door.port}`, ticket = "a".repeat(43);
+  try {
+    const { get } = await import("node:http"), host = (name) => new Promise((done) => get(`${url}/done?ticket=${ticket}`, { headers: { host: name } }, (r) => { r.resume(); done(r.statusCode); }));
+    for (const path of ["/", "/done", "/done?ticket=x", `/other?ticket=${ticket}`]) assert.equal((await fetch(url + path)).status, 404, path);
+    assert.equal((await fetch(`${url}/done?ticket=${ticket}`, { method: "POST" })).status, 404); assert.equal(await host(`evil.test:${door.port}`), 404); assert.deepEqual(got, []);
+    assert.match(await (await fetch(`${url}/done?ticket=${ticket}`)).text(), /підключено/); assert.equal((await fetch(`${url}/done?ticket=${"b".repeat(43)}`)).status, 400); assert.equal(got.length, 2);
+  } finally { door.close(); }
+});
+test("other people's binds get no key without a word, and never one the player lives on", () => {
+  for (const k of ["W", "5", "Space", "Shift+W", "E+R", "Enter", "Up"]) assert.equal(safeKey(k), false, k);
+  for (const k of ["F5", "num1", "Insert", "PageDown", "Ctrl+5", "Alt+Q", "Shift+F2", "Mouse4"]) assert.equal(safeKey(k), true, k);
+  const list = [{ text: "а", hotkey: "W" }, { text: "б", hotkey: "F5" }, { text: "в" }, null];
+  assert.deepEqual(vetted(list, true), { binds: [{ text: "а", hotkey: "" }, list[1], list[2], null], bare: 1 }); assert.deepEqual(vetted(list, false).binds.map((b) => b?.hotkey), ["", "", undefined, undefined]);
+  for (const l of ["/pay 5 1000", " /Transfer", "{?/me|/pay 1}", "/meow", "\u200b/pay", "{|}/pay"]) assert.equal(risky(l), true, l);
+  for (const l of ["/me каже", "/do Двері", "привіт", "10/10", "https://a.b", "{?/me|/do} х"]) assert.equal(risky(l), false, l);
+  assert.deepEqual(preview([{ title: "К", link: "https://i.a.com/x.png", hotkey: "Insert" }, 5])[0], { title: "К", folder: "", text: "", hotkey: "Insert", keeps: true, picture: true, host: "i.a.com" });
+});
+test("the rules of the server fall into four parts by their titles", () => {
+  for (const [title, part] of [["Загальні правила", "general"], ["Правила крайм організацій", "crime"], ["Правила пограбування банку", "crime"], ["Правила викрадення держ. службовців", "crime"], ["Правила державних структур", "state"], ["Загальні правила держ. структур", "state"], ["Правила LSPD", "state"], ["Правила Discord", "other"], ["Правила торгівлі", "other"], ["Організація заходів", "other"]]) assert.equal(partOf(title), part, title);
+});
+test("nothing is installed with the rights of a Windows administrator", () => { assert.equal(startUpdates({ packaged: true, elevated: true, busyAt: Date.now, onState() {}, beforeInstall() {} }).state.status, "elevated"); });
