@@ -36,7 +36,7 @@ function settingsOf(raw) {
     if (k in LIMITS) out[k] = number(k, v);
     else if (k === "look" || k in PLAIN) { const kept = v === "" ? "" : interfaceValue(k, v); if (kept !== undefined) out[k] = kept; }
     else if (KEYS.includes(k)) { const one = key(v); if (one || k !== "showKey") out[k] = one; }
-    else if (k === "chatKey") { if (/^[A-Z]$/.test(v)) out[k] = v; }
+    else if (k === "chatKey") { if (typeof v === "string" && /^[A-Z]$/.test(v)) out[k] = v; }
     else if (k === "mode") out[k] = v === "paste" ? "paste" : "type";
     else if (k === "timerPlace") { if (TIMER_PLACES.includes(v)) out[k] = v; }
     else if (k === "order") out[k] = Array.isArray(v) ? v.filter((x) => typeof x === "string" && /^[a-z]{1,20}$/.test(x)).slice(0, 20) : [];

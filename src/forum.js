@@ -26,7 +26,7 @@ export function createForum({ rules = false, listUrl = LAWS_URL, gap = GAP, pati
     });
     win.webContents.setAudioMuted(true);
     win.webContents.session.setPermissionRequestHandler((_, __, answer) => answer(false));
-    win.webContents.on("will-navigate", (event, url) => { if (!inside(url)) event.preventDefault(); });
+    for (const move of ["will-navigate", "will-redirect"]) win.webContents.on(move, (event, url) => { if (event.isMainFrame !== false && !inside(url)) event.preventDefault(); });
     win.webContents.setWindowOpenHandler(({ url }) => { /* Only a person who sees the window opens a link. */ if (shown && /^https:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
     win.on("closed", () => { win = undefined; shown = false; });
     return win;

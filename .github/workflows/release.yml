@@ -23,6 +23,7 @@ jobs:
       - run: npm test
       - run: npm run test:windows
       - run: npx electron-builder --win --publish never
+      - run: npm run test:packed
       - id: version
         shell: bash
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"

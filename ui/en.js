@@ -741,6 +741,8 @@ export const EN = {
   "Копія завелика для хмари. Приберіть зайві бінди або нотатки.": "The copy is too big for the cloud. Remove some binds or notes.",
   "Змінив обране": "Changed favourites",
   "Надіслав статтю в чат": "Sent an article to the chat",
+  "Спокійніше всередині": "Calmer inside",
+  "Перевірили програму ще раз і зробили її захист міцнішим. Ззовні нічого не змінилося: ваші бінди, нотатки та налаштування на місці.": "We went over the program once more and made its protection stronger. Nothing changed on the outside: your binds, notes and settings are where they were.",
   "Таймери, блокнот і обране": "Timers, notes and favourites",
   "Таймери рахують час поверх гри й подають звук, а запустити їх можна клавішею. У «Блокноті» все зберігається, поки ви пишете. У законах і правилах наведіть на пункт: зірочка додає його в обране, а кнопка поруч надсилає в чат гри. У налаштуваннях можна ввімкнути копію в хмарі, щоб повернути бінди й нотатки на іншому комп'ютері.": "Timers count above the game and make a sound, and a key can start them. In “Notes” everything is saved as you write. In the laws and rules point at an item: the star adds it to favourites, and the button beside it sends it to the game's chat. In settings you can turn on a cloud copy to bring binds and notes back on another computer.",
 };
