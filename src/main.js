@@ -10,11 +10,13 @@ import { openDoor } from "./doorway.js";
 import { LINKS_MAX, LINK_KINDS, preview, vetted } from "./stranger.js";
 import { FILE_LIMIT, addBinds, fileName, readBinds, toFile } from "./bindfile.js";
 import { STARTER, choicesOf, choose, cleanBind, missing, ownFolders, withoutRank } from "./binds.js";
-import { DEFAULTS, SITE } from "./config.js";
+import { DEFAULTS, LIMITS, SITE } from "./config.js";
+import { NOTES_MAX, NOTE_MAX, STARS_MAX, STAR_MAX, TIMER_PLACES, copyOf, printOf, takeCopy } from "./copy.js";
 import { LAWS_URL, NeedsPerson, createForum } from "./forum.js";
 import { createWatcher, hotkeyFrom, isGlobal, opensChat, partsOf } from "./hotkeys.js";
 import { actOf, createJournal, movesOf } from "./journal.js";
 import * as Laws from "./laws.js";
+import { PIECES_MAX, messagesOf } from "./lawchat.js";
 import { NEWS, hasFresh, visibleNews } from "./news.js";
 import { PICTURE_LIMIT, createPictures, isPicture, kindOf, pageOf, spot, typeOf } from "./pictures.js";
 import { toPng } from "./convert.js";
@@ -24,12 +26,13 @@ import { install, packed } from "./shop.js";
 import { createSite, newSecret } from "./site.js";
 import { openStore } from "./store.js";
 import { createSchedule, minutes } from "./schedule.js";
+import { TIMERS_MAX, cleanTimer, createTimers } from "./timers.js";
 import { startUpdates } from "./updates.js";
 import { LANGS, T, setLang } from "../ui/lang.js";
 import { WHEEL, WHEEL_MOST, spokeOf } from "../ui/wheel.js";
 import { PLAIN, interfaceValue, keepInterface, useInterface, wear } from "../ui/looks.js";
 
-const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 }, ASK_SIZE = { width: 680, height: 400 };
+const ROOT = app.getAppPath(), SIZE = { width: 1040, height: 700 }, LAWS_SIZE = { width: 900, height: 640 }, ASK_SIZE = { width: 680, height: 400 }, TIMERS_SIZE = { width: 250, height: 300 };
 const setFiles = (...extensions) => [{ name: T("Профіль біндів"), extensions }];
 const BOOK_AGAIN = 30 * 60_000, SITE_EVERY = 60_000, GLANCE = 5000;
 if (process.env.BINDER_DATA) app.setPath("userData", process.env.BINDER_DATA);
@@ -58,7 +61,7 @@ async function start() {
   const site = createSite({ url: SITE, version: app.getVersion(), using: () => Boolean(win?.isVisible() || lawsWin?.isVisible() || keyboard.found()) });
   // What the person is looking through before adding it: a file, a profile of the shop.
   let offered = null, looked = null;
-  let user = store.data.session?.user ?? null, signing = null, win, lawsWin, askWin, wheelWin, asking = null, tray, quitting = false, lastUse = Date.now();
+  let user = store.data.session?.user ?? null, signing = null, win, lawsWin, askWin, wheelWin, timersWin, asking = null, tray, quitting = false, lastUse = Date.now();
   let inGame = false, failedKeys = [], registered = "", actions = {}, watched = new Set();
   // ---- The journal for the administrator
   const journal = createJournal({
@@ -116,7 +119,7 @@ async function start() {
     if (!user) return base;
     const me = mine();
     return {
-      ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, asking, scheduled: schedule.list(), wheel: wheel && { n: wheel.n, pick: wheel.pick, items: wheel.items.map(({ title, image }) => ({ title, image })) }, failedKeys,
+      ...base, timers: me.timers ?? [], timersOn: timers.shown(), notes: me.notes ?? [], stars: me.stars ?? [], cloud: me.cloud ? { on: me.cloud.on, at: me.cloud.at, newer: me.cloud.newer, problem: me.cloud.problem } : null, cloudOffer: Boolean(user.copy && !me.cloud && !me.cloudAsked), view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, asking, scheduled: schedule.list(), wheel: wheel && { n: wheel.n, pick: wheel.pick, items: wheel.items.map(({ title, image }) => ({ title, image })) }, failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
       notice: user.notice && user.notice.id !== me.noticeRead ? user.notice : null, news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       ...Object.fromEntries(Object.entries(books).map(([name, { state, library }]) => [name, { ...state, checkedAt: library.data.checkedAt, list: Laws.list(library.data) }])),
@@ -124,7 +127,7 @@ async function start() {
   }
   let pushing;
   function push() { clearTimeout(pushing); pushing = setTimeout(() => { const now = snapshot(); for (const w of windows()) w.webContents.send("state", now); }, 15); }
-  const windows = () => [win, lawsWin, askWin, wheelWin].filter((w) => w && !w.isDestroyed());
+  const windows = () => [win, lawsWin, askWin, wheelWin, timersWin].filter((w) => w && !w.isDestroyed());
   function note(text, kind = "info", go) { win?.webContents.send("note", { text, kind, go }); }
 
   // ---- The window
@@ -134,18 +137,19 @@ async function start() {
     const seen = place && screen.getAllDisplays().some(({ workArea: a }) => place.x > a.x - 400 && place.x < a.x + a.width - 200 && place.y >= a.y - 20 && place.y < a.y + a.height - 100);
     return seen ? place : {};
   }
+  const sizes = new WeakMap();
   function makeWindow(size, key, title, hash) {
     const w = new BrowserWindow({
-      ...scaled(size), ...placeOf(key), title, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, hasShadow: false,
-      icon: join(ROOT, "build/icon.png"), webPreferences: { preload: join(ROOT, "src/preload.cjs"), contextIsolation: true, sandbox: true },
+      ...scaled(size), ...(key ? placeOf(key) : {}), title, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, show: false, hasShadow: false,
+      icon: join(ROOT, "build/icon.png"), webPreferences: { preload: join(ROOT, "src/preload.cjs"), contextIsolation: true, sandbox: true, autoplayPolicy: "no-user-gesture-required" },
     });
-    w.setOpacity(settings.opacity);
+    sizes.set(w, size); w.setOpacity(settings.opacity);
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (event) => event.preventDefault());
     w.webContents.on("did-finish-load", () => { w.webContents.setZoomFactor(settings.size); push(); });
     w.webContents.on("render-process-gone", (_, d) => sys("window", `${title}: ${d.reason}`));
     w.webContents.on("console-message", (e) => { if (e.level === "error") sys("error", `${title}: ${e.message}`); });
-    w.on("moved", () => { const [x, y] = w.getPosition(); store.data[key] = { x, y }; store.save(); });
+    if (key) w.on("moved", () => { const [x, y] = w.getPosition(); store.data[key] = { x, y }; store.save(); });
     w.on("focus", () => { lastUse = Date.now(); hotkeys(); });
     w.on("blur", () => { lastUse = Date.now(); hotkeys(); });
     w.loadFile(join(ROOT, "ui/index.html"), { hash });
@@ -160,7 +164,8 @@ async function start() {
   }
   const scaled = (size) => ({ width: Math.round(size.width * settings.size), height: Math.round(size.height * settings.size) });
   function resize() {
-    for (const w of windows()) { w.setResizable(true); w.setSize(...Object.values(scaled(w === win ? SIZE : w === askWin ? ASK_SIZE : w === wheelWin ? WHEEL : LAWS_SIZE))); w.setResizable(false); w.webContents.setZoomFactor(settings.size); }
+    for (const w of windows()) { w.setResizable(true); w.setSize(...Object.values(scaled(sizes.get(w)))); w.setResizable(false); w.webContents.setZoomFactor(settings.size); }
+    placeTimers();
   }
   const fade = () => { for (const w of windows()) w.setOpacity(settings.opacity); };
 
@@ -184,6 +189,45 @@ async function start() {
     askWin = makeWindow(ASK_SIZE, "askPlace", T("Оберіть варіант"), "ask");
     askWin.once("ready-to-show", appear);
     askWin.on("close", (event) => { if (!quitting && user) { event.preventDefault(); closed.askClose(); } });
+  }
+
+  // ---- Timers, and the small list of them above the game
+  const timers = createTimers({
+    list: () => user ? mine().timers ?? [] : [], onChange() { store.save(); showTimers(); push(); },
+    onEnd(t, late) {
+      const text = late > 60_000 ? T`Таймер «${t.title}» закінчився, поки Dodatok був закритий.` : T`Час вийшов: ${t.title}`;
+      note(text); if (settings.timerSound) win.webContents.send("note", { sound: true });
+      if (inGame || win.isVisible() || !Notification.isSupported()) return;
+      const n = new Notification({ title: "Dodatok", body: text, icon: join(ROOT, "build/icon.png"), silent: settings.timerSound }); n.on("click", show); n.show();
+    },
+  });
+  function placeTimers() {
+    if (!timersWin || timersWin.isDestroyed()) return;
+    const { bounds: s } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), { width, height } = scaled(TIMERS_SIZE), [line, side = ""] = settings.timerPlace.split("-");
+    timersWin.setBounds({ x: Math.round(side === "left" ? s.x + 16 : side === "right" ? s.x + s.width - width - 16 : s.x + (s.width - width) / 2), y: Math.round(line === "top" ? s.y + 16 : s.y + s.height - height - 16), width, height });
+  }
+  function showTimers() {
+    if (!user || !inGame || !timers.shown().length) { if (timersWin && !timersWin.isDestroyed()) timersWin.hide(); return; }
+    const appear = () => { if (!inGame || !timers.shown().length) return; placeTimers(); timersWin.showInactive(); timersWin.setAlwaysOnTop(true, "screen-saver"); timersWin.moveTop(); };
+    if (timersWin && !timersWin.isDestroyed()) return timersWin.isVisible() ? undefined : appear();
+    timersWin = makeWindow(TIMERS_SIZE, "", T("Таймери"), "timers");
+    timersWin.setFocusable(false); timersWin.setIgnoreMouseEvents(true); timersWin.setSkipTaskbar(true);
+    timersWin.once("ready-to-show", appear);
+  }
+
+  // ---- The copy in the cloud, for whoever turns it on. Nobody else's program can ask for it.
+  let copying = false, copyFailed = 0;
+  async function saveCopy() {
+    const who = user?.id, me = user && mine(), { cloud } = me ?? {};
+    if (!cloud?.on || cloud.newer || copying || Date.now() - copyFailed < 5 * 60_000) return;
+    const data = copyOf(me, settings), print = printOf(data);
+    if (print === cloud.print) return;
+    copying = true;
+    const r = await site.api(secretNow(), "copy", "POST", { base: cloud.base, data }).finally(() => { copying = false; });
+    if (user?.id !== who || me.cloud !== cloud) return;
+    cloud.problem = r.error ?? ""; copyFailed = r.error ? Date.now() : 0;
+    if (r.newer) cloud.newer = r.newer; else if (r.at) Object.assign(cloud, { base: r.at, at: r.at, print });
+    store.save(); push();
   }
 
   // ---- The wheel: hold its key, point with the mouse, let go
@@ -264,6 +308,7 @@ async function start() {
     if (user && settings.powerKey && (inGame || win?.isFocused())) wanted[settings.powerKey] = () => power();
     if (user && settings.on && settings.wheelKey && inGame && !shutBinder()) { wanted[settings.wheelKey] = openWheel; makeWheel(); }
     if (user && settings.on && inGame) for (const b of mine().binds) if (b.hotkey) wanted[b.hotkey] = () => fire(b.id);
+    if (user && settings.on && inGame) for (const t of mine().timers ?? []) if (t.hotkey) wanted[t.hotkey] = () => timers.toggle(t.id);
     // While a new key is being chosen, the old ones must reach the form.
     if (choosing) for (const k of Object.keys(wanted)) delete wanted[k];
     actions = wanted;
@@ -290,6 +335,7 @@ async function start() {
   function takenKeys(except) {
     const taken = { [settings.showKey]: T("показати або приховати планшет"), [settings.powerKey]: T("увімкнути або вимкнути біндер"), [settings.lawsKey]: T("відкрити закони в грі"), [settings.wheelKey]: T("відкрити колесо біндів") };
     for (const b of mine().binds) if (b.hotkey && b.id !== except) taken[b.hotkey] = `«${b.title}»`;
+    for (const t of mine().timers ?? []) if (t.hotkey && t.id !== except) taken[t.hotkey] = T`таймер «${t.title}»`;
     delete taken[""]; delete taken[except];
     return taken;
   }
@@ -298,7 +344,7 @@ async function start() {
     if (now) lastUse = Date.now();
     if (now === inGame) return;
     if (picture && !picture.glance) now ? picture.win.showInactive() : picture.win.hide();
-    inGame = now; watcher.reset(); hotkeys(); push();
+    inGame = now; watcher.reset(); hotkeys(); showTimers(); push();
   }
 
   let gameWas = false, rightsWas = false;
@@ -379,7 +425,7 @@ async function start() {
   const seal = (secret) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(secret).toString("base64") : "";
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
-  function leave() { sender.stop(); schedule.stop(); hidePicture(); if (wheel) { clearInterval(wheel.timer); wheel = null; } wheelWin?.destroy(); wheelWin = null; user = null; lawsWin?.destroy(); lawsWin = null; askWin?.destroy(); askWin = asking = null; store.data.session = null; offered = looked = null; store.save(); hotkeys(); push(); }
+  function leave() { sender.stop(); schedule.stop(); hidePicture(); if (wheel) { clearInterval(wheel.timer); wheel = null; } wheelWin?.destroy(); wheelWin = null; timersWin?.destroy(); timersWin = null; timers.forget(); user = null; lawsWin?.destroy(); lawsWin = null; askWin?.destroy(); askWin = asking = null; store.data.session = null; offered = looked = null; store.save(); hotkeys(); push(); }
   /** An announcement of the administrator: it stands on the tablet until it is read, and Windows shows it once when the tablet is hidden. */
   function tell(before) {
     const { notice } = user;
@@ -428,7 +474,6 @@ async function start() {
     },
     cancelSignIn() { signing?.abort(); },
   };
-  const LIMITS = { openDelay: [50, 2000], lineDelay: [300, 10_000], size: [0.7, 1.4], opacity: [0.4, 1], text: [0.85, 1.3], icons: [0.8, 1.6] };
   const closed = {
     async signOut() { const secret = secretNow(); act("signOut"); await Promise.race([journal.flush(), sleep(3000)]); leave(); if (secret) site.forget(secret); },
     power: () => power(),
@@ -604,7 +649,8 @@ async function start() {
         if (key === "look") wear(settings, kept); else settings[key] = kept;
       }
       else if (key === "order") { if (!Array.isArray(value) || value.length > 20 || !value.every((v) => typeof v === "string" && /^[a-z]{1,20}$/.test(v))) return; settings.order = value; }
-      else if (key === "notifyLaws") settings.notifyLaws = Boolean(value);
+      else if (key === "notifyLaws" || key === "timerSound") settings[key] = Boolean(value);
+      else if (key === "timerPlace") { if (!TIMER_PLACES.includes(value)) return; settings.timerPlace = value; placeTimers(); }
       else if (key === "chatKey") { if (!/^[A-Z]$/.test(value)) return { error: T("Оберіть одну літеру.") }; const b = mine().binds.find((x) => opensChat(x.hotkey, value)); if (b) return { error: T`Цю клавішу вже має бінд «${b.title}».` }; settings.chatKey = value; }
       else if (["showKey", "powerKey", "lawsKey", "wheelKey"].includes(key)) {
         if (!value && key === "showKey") return;
@@ -651,6 +697,55 @@ async function start() {
         app.requestSingleInstanceLock(); note(T("Windows не дала дозволу. Біндер працює, як і раніше."), "error");
       });
     },
+    timerSave(input) {
+      const me = mine(), all = me.timers ??= [], old = all.find((t) => t.id === input?.id), { timer, error } = cleanTimer(input, takenKeys(old?.id));
+      if (error) return { error };
+      if (opensChat(timer.hotkey, settings.chatKey)) return { error: T`Клавіша ${settings.chatKey} відкриває чат гри. Оберіть іншу.` };
+      if (!old && all.length >= TIMERS_MAX) return { error: T`Таймерів уже ${TIMERS_MAX}. Видаліть зайвий.` };
+      if (old) Object.assign(old, timer); else all.push({ ...timer, id: randomUUID() });
+      store.save(); hotkeys(true); push();
+    },
+    timerDrop(id) { const me = mine(); me.timers = (me.timers ?? []).filter((t) => t.id !== id); store.save(); hotkeys(true); showTimers(); push(); },
+    timer: (id) => timers.toggle(id),
+    /** Saved as it is written. Returns the id: a new note gets one with its first letter. */
+    noteSave(id, text) {
+      const me = mine(), all = me.notes ??= [], old = all.find((n) => n.id === id), now = { text: String(text ?? "").slice(0, NOTE_MAX), at: Date.now() };
+      if (!old && all.length >= NOTES_MAX) return { error: T`Нотаток уже ${NOTES_MAX}. Видаліть зайві.` };
+      const n = old ?? { id: randomUUID() }; Object.assign(n, now); if (!old) all.push(n);
+      store.save(); push(); return { id: n.id };
+    },
+    noteDrop(id) { const me = mine(); me.notes = (me.notes ?? []).filter((n) => n.id !== id); store.save(); push(); },
+    star(book, id, text) {
+      if (!Object.hasOwn(books, book)) return;
+      const me = mine(), all = me.stars ??= [], one = { book, id: String(id), text: String(text).slice(0, STAR_MAX) }, at = all.findIndex((s) => s.book === one.book && s.id === one.id && s.text === one.text);
+      if (at < 0 && all.length >= STARS_MAX) return { error: T`В обраному вже ${STARS_MAX} пунктів. Приберіть зайві.` };
+      if (at < 0) all.push(one); else all.splice(at, 1);
+      store.save(); push(); return { stars: all };
+    },
+    async lawSend(_book, _id, text) {
+      const say = messagesOf(text), id = `law:${say?.[0] ?? ""}`;
+      if (sender.running() === id) return sender.stop();
+      if (!say) return { error: T`Пункт задовгий для чату: понад ${PIECES_MAX} повідомлень. Скопіюйте потрібну частину.` };
+      if (!say.length) return;
+      if (!settings.on) return { error: T("Біндер вимкнено. Увімкніть його кнопкою вгорі.") };
+      if (!await keyboard.focusGame()) return { error: T("Гру не знайдено. Відкрийте Quant RP, а потім поверніться до планшета.") };
+      if (keyboard.needsAdmin()) return { error: T("Гру запущено від імені адміністратора, тому Windows не пропускає текст. Перезапустіть біндер так само.") };
+      await sender.send({ id, title: "", text: say.join("\n"), hotkey: "", enter: true }, {}, settings);
+    },
+    async cloudOn() { mine().cloud = { on: true, ...user.copy && { newer: user.copy } }; mine().cloudAsked = true; store.save(); push(); await saveCopy(); },
+    async cloudTake() {
+      const who = user.id, r = await site.api(secretNow(), "copy");
+      if (r.error || user?.id !== who) return r;
+      const me = mine();
+      if (!r.at) { me.cloud = { on: true }; store.save(); push(); return { error: T("Копії в хмарі вже немає.") }; }
+      sender.stop(); schedule.stop(); hidePicture();
+      if (!takeCopy(me, settings, r.data)) return { error: T("Копію не вдалося прочитати. Ваші дані лишилися, як були.") };
+      me.cloudAsked = true; me.cloud = { on: true, base: r.at, at: r.at, print: printOf(copyOf(me, settings)) };
+      store.save(); resize(); fade(); trayMenu(); hotkeys(true); showTimers(); push();
+    },
+    async cloudMine() { const { cloud } = mine(); if (!cloud?.newer) return; cloud.base = cloud.newer; delete cloud.newer; store.save(); push(); await saveCopy(); },
+    async cloudOff() { const who = user.id, r = await site.api(secretNow(), "copy", "DELETE"); if (r.error) return r; if (user?.id === who) { mine().cloud = null; delete user.copy; store.save(); push(); } },
+    cloudLater() { mine().cloudAsked = true; store.save(); push(); },
     readNews() { mine().newsRead = NEWS[0].version; store.save(); push(); },
     checkBook: (name, withPerson) => checkBook(name, withPerson === true),
     law: (name, id) => Laws.read(books[name].library.data, id),
@@ -694,7 +789,7 @@ async function start() {
   app.on("before-quit", () => { quitting = true; });
   app.on("will-quit", () => { globalShortcut.unregisterAll(); sys("stop"); journal.save(); store.data.awake = false; store.save(); });
   hotkeys(true);
-  setInterval(watchGame, 250); setInterval(watchKeys, 15); setInterval(schedule.tick, 1000);
+  setInterval(watchGame, 250); setInterval(watchKeys, 15); setInterval(schedule.tick, 1000); setInterval(timers.tick, 250); setInterval(saveCopy, 20_000);
   setInterval(noteGame, 5000); setTimeout(journal.flush, 3000); setInterval(journal.flush, 20_000);
   confirmSession(); setInterval(confirmSession, SITE_EVERY);
   setTimeout(() => { booksOnTime(); setInterval(booksOnTime, 20_000); }, 5000);

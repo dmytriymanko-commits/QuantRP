@@ -20,6 +20,10 @@ import { startUpdates } from "../src/updates.js";
 import { safeKey } from "../ui/keys.js";
 import { risky } from "../ui/risky.js";
 import { partOf } from "../ui/rules.js";
+import { copyOf, takeCopy } from "../src/copy.js";
+import { messagesOf } from "../src/lawchat.js";
+import { createTimers } from "../src/timers.js";
+import { DEFAULTS } from "../src/config.js";
 
 test("this version is described in «Що нового?»", () => {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
@@ -167,3 +171,25 @@ test("the rules of the server fall into four parts by their titles", () => {
   for (const [title, part] of [["Загальні правила", "general"], ["Правила крайм організацій", "crime"], ["Правила пограбування банку", "crime"], ["Правила викрадення держ. службовців", "crime"], ["Правила державних структур", "state"], ["Загальні правила держ. структур", "state"], ["Правила LSPD", "state"], ["Правила Discord", "other"], ["Правила торгівлі", "other"], ["Організація заходів", "other"]]) assert.equal(partOf(title), part, title);
 });
 test("nothing is installed with the rights of a Windows administrator", () => { assert.equal(startUpdates({ packaged: true, elevated: true, busyAt: Date.now, onState() {}, beforeInstall() {} }).state.status, "elevated"); });
+
+test("an article goes to the chat as words, never as a command", () => {
+  assert.deepEqual(messagesOf("Стаття 1.\n\n Текст"), ["Стаття 1. Текст"]); assert.deepEqual(messagesOf(" \n"), []); assert.equal(messagesOf("слово ".repeat(400)), null);
+  assert.deepEqual(messagesOf("//pay 5"), ["pay 5"]); assert.deepEqual(messagesOf("\u200b/pay {ім'я} {|} [пауза 5]"), ["pay (ім'я) (|) (пауза 5)"]);
+  const long = messagesOf(`${"а".repeat(118)} /pay 5 /tp ${"б".repeat(300)}/x`); assert.ok(long.every((m) => m.length <= 120 && !m.startsWith("/")), long.join("|"));
+  assert.ok(messagesOf(`${"/".repeat(3)}${"в".repeat(120)}/quit`).every((m) => !m.startsWith("/")));
+});
+test("a timer ends at its moment, and one that ran out while the program was closed is told once", () => {
+  let now = 1000; const ended = [], all = [{ id: "a", title: "А", seconds: 10 }, { id: "b", title: "Б", seconds: 5, end: 500 }];
+  const t = createTimers({ list: () => all, onEnd: (x, late) => ended.push([x.id, late]), onChange() {}, clock: () => now });
+  t.tick(); assert.deepEqual(ended, [["b", 500]]); t.toggle("a"); assert.equal(all[0].end, 11_000); now = 10_999; t.tick(); assert.equal(ended.length, 1); now = 11_000; t.tick(); t.tick(); assert.deepEqual(ended[1], ["a", 0]); assert.equal(t.shown().at(-1).end, 0);
+  now += 8001; t.tick(); assert.deepEqual(t.shown(), []); t.toggle("a"); t.toggle("a"); assert.equal(all[0].end, undefined);
+});
+test("the copy brings everything back, and nothing senseless comes with it", () => {
+  const me = { binds: [{ id: "1", title: "А", folder: "", text: "привіт", hotkey: "F5", enter: true }, { id: "2", title: "К", folder: "", text: "", image: "x", hotkey: "F6" }], profile: { name: "І", badge: "7" }, notes: [{ id: "n", text: "справа", at: 5 }], stars: [{ book: "laws", id: "153", text: "Стаття" }], timers: [{ id: "t", title: "Т", seconds: 60, hotkey: "F7", end: 9 }] }, settings = { ...DEFAULTS, look: "day", text: 1.2 };
+  const copy = JSON.parse(JSON.stringify(copyOf(me, settings))); assert.equal(copy.binds.length, 1); assert.ok(!("end" in copy.timers[0]) && !("games" in copy.settings));
+  const other = { binds: [{ id: "9", title: "Моє фото", image: "y", hotkey: "F5" }], profile: {} }, there = { ...DEFAULTS }; assert.equal(takeCopy(other, there, copy), true);
+  assert.deepEqual([other.binds.map((b) => [b.title, b.hotkey]), other.profile, other.notes, other.stars, other.timers.map((t) => t.hotkey), there.look, there.text], [[["А", ""], ["Моє фото", "F5"]], me.profile, me.notes, me.stars, ["F7"], "day", 1.2]);
+  const before = structuredClone(there); for (const bad of [null, {}, { v: 2, binds: [] }, { v: 1 }]) assert.equal(takeCopy(other, there, bad), false); assert.deepEqual(there, before);
+  takeCopy(other, there, { v: 1, binds: [{ text: "" }, 5, { text: "ок", hotkey: "Nope" }], settings: { size: 99, look: "x", wall: "url(x)", showKey: "", order: [1, "laws"], own: { day: { wall: "red" } }, saved: [{ name: "a", look: "zzz" }], mode: "?" }, timers: [{ seconds: -1 }], stars: [{ book: "__proto__" }] });
+  assert.deepEqual([other.binds.filter((b) => !b.image).map((b) => [b.text, b.hotkey]), there.size, there.look, there.wall, there.showKey, there.order, there.own.day.wall, there.saved, there.mode, other.timers, other.stars], [[["ок", ""]], 1.4, "day", "", before.showKey, ["laws"], "", [], "type", [], []]);
+});

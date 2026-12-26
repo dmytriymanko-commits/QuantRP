@@ -10,7 +10,7 @@ export const ACTS = {
   fire: "Надіслав бінд", picture: "Показав зображення", stop: "Зупинив бінд", schedule: "Увімкнув або зупинив розклад", bindNew: "Створив бінд", bindEdit: "Змінив бінд", bindDrop: "Видалив бінд", fileSave: "Зберіг бінди у файл", fileLoad: "Завантажив бінди з файлу",
   shop: "Відкрив магазин", shopLook: "Переглянув профіль у магазині", shopTake: "Встановив профіль із магазину", shopOff: "Прибрав профіль магазину зі своїх біндів", shopShare: "Виклав профіль у магазин", shopDrop: "Видалив профіль із магазину",
   profile: "Змінив свій профіль", idea: "Надіслав ідею", acknowledge: "Ознайомився зі змінами", check: "Запустив перевірку форуму", refresh: "Оновив для всіх з форуму", forum: "Відкрив на форумі", update: "Натиснув «Оновити зараз»", checkUpdate: "Перевірив оновлення", game: "Змінив програми гри", asAdmin: "Перезапускає від імені адміністратора",
-  adminCode: "Ввів код адміністратора", block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", section: "Приховав або відкрив розділ", noticeSend: "Надіслав оголошення всім", noticeDrop: "Прибрав оголошення", notice: "Прочитав оголошення", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
+  adminCode: "Ввів код адміністратора", block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", section: "Приховав або відкрив розділ", noticeSend: "Надіслав оголошення всім", noticeDrop: "Прибрав оголошення", notice: "Прочитав оголошення", timer: "Таймер", note: "Блокнот", star: "Змінив обране", lawSend: "Надіслав статтю в чат", cloud: "Копія в хмарі", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
 };
 export const SYSTEM = {
   start: "Програму запущено", stop: "Програму закрито", broken: "Попередній запуск обірвався", updated: "Програму оновлено", update: "Оновлення", error: "Помилка", refused: "Дію не виконано", window: "Збій вікна",
@@ -19,10 +19,10 @@ export const SYSTEM = {
 /** Texts that come from the site's own side. */
 export const SERVER = ["Сайт запущено", "Помилка на сайті"];
 
-const PAGES = { binder: "Біндер", laws: "Законодавча база", rules: "Правила сервера", profile: "Профіль", settings: "Налаштування", news: "Що нового?", idea: "Поділитись ідеєю" };
+const PAGES = { binder: "Біндер", laws: "Законодавча база", rules: "Правила сервера", timers: "Таймери", notes: "Блокнот", profile: "Профіль", settings: "Налаштування", news: "Що нового?", idea: "Поділитись ідеєю" };
 const SETTINGS = {
   look: "вигляд", wall: "колір обоїв", pen: "колір акценту", font: "шрифт", nav: "меню", binds: "список біндів", corners: "кути", size: "розмір планшета", opacity: "прозорість", text: "розмір шрифту", icons: "розмір іконок", order: "порядок розділів",
-  mode: "спосіб введення", openDelay: "пауза після відкриття чату", lineDelay: "пауза між повідомленнями", notifyLaws: "сповіщення про закони", showKey: "клавіша планшета", powerKey: "клавіша біндера", lawsKey: "клавіша законів", wheelKey: "клавіша колеса", chatKey: "клавіша чату",
+  mode: "спосіб введення", openDelay: "пауза після відкриття чату", lineDelay: "пауза між повідомленнями", notifyLaws: "сповіщення про закони", timerSound: "звук таймерів", timerPlace: "місце таймерів", showKey: "клавіша планшета", powerKey: "клавіша біндера", lawsKey: "клавіша законів", wheelKey: "клавіша колеса", chatKey: "клавіша чату",
 };
 const quoted = (s) => s ? `«${s}»` : "";
 const valueOf = (key, v) => key === "order" ? "" : key === "look" ? LOOKS.find((l) => l.id === v)?.name ?? "" : typeof v === "boolean" ? (v ? "увімкнено" : "вимкнено") : v === "" ? "без значення" : String(v);
@@ -77,6 +77,15 @@ export function actOf(name, args, { binds = [], titleOf = () => "" } = {}) {
     case "readNotice": return ["notice", ""];
     case "ideaDone": return ["ideaDone", b ? "розглянуто" : "знову нова"];
     case "ideaDrop": return ["ideaDrop", ""];
+    case "timerSave": return ["timer", a?.id ? "змінив" : "створив"];
+    case "timerDrop": return ["timer", "видалив"];
+    case "noteDrop": return ["note", "видалив нотатку"];
+    case "star": return ["star", quoted(titleOf(a, b))];
+    case "lawSend": return ["lawSend", quoted(titleOf(a, b))];
+    case "cloudOn": return ["cloud", "увімкнув"];
+    case "cloudTake": return ["cloud", "відновив із хмари"];
+    case "cloudMine": return ["cloud", "залишив свою копію"];
+    case "cloudOff": return ["cloud", "вимкнув і видалив копію"];
   }
 }
 /** What changed between two places where the person was. */
