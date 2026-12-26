@@ -1,6 +1,7 @@
 // The English of the program. The key is the Ukrainian text as it stands in the code; {} is a place for a value.
 // A test fails when a text has no English here.
 export const EN = {
+  "Цей розділ прихований від користувачів. Вони бачать лише «В розробці...», а відкрито його тільки для вас.": "This section is hidden from users. They only see “In development...”, and it is open to you alone.",
   "Один формат для наборів": "One format for sets",
   "Набори біндів тепер зберігаються у файл .protocol: із категоріями, заголовками, клавішами та картинками. Старі файли .json відкриваються, як і раніше. Запрацює, щойно розділ «Біндер» знову відкриється.": "Sets of binds are now saved as a .protocol file: with categories, headings, keys and pictures. Old .json files open as before. It will work as soon as the “Binder” section opens again.",
   "В розробці...": "In development...",
