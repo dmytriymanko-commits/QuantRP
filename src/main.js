@@ -396,7 +396,8 @@ async function start() {
       const at = me.binds.findIndex((b) => b.id === bind.id);
       if (at < 0) me.binds.push({ ...bind, id: randomUUID() }); else {
         if (me.binds[at].folder !== bind.folder) delete bind.group;
-        me.binds[at] = { ...bind, from: me.binds[at].from };
+        const { from, flags, link, image } = me.binds[at];
+        me.binds[at] = { ...bind, from, flags, ...image === bind.image && { link } };
       }
       store.save(); hotkeys(true); push();
     },
@@ -420,13 +421,13 @@ async function start() {
     async bindsSave(folder) {
       const text = toFile(mine().binds, folder, pictures);
       if (text.length > FILE_LIMIT) return { error: T("Зображень забагато для одного файлу. Збережіть категорії окремо.") };
-      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: T("Зберегти профіль біндів"), defaultPath: join(app.getPath("documents"), fileName(folder)), filters: setFiles("json") });
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: T("Зберегти профіль біндів"), defaultPath: join(app.getPath("documents"), fileName(folder)), filters: setFiles("protocol") });
       if (canceled || !filePath) return { canceled: true };
       try { await writeFile(filePath, text); } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося зберегти файл. Оберіть інше місце.") }; }
       return { name: basename(filePath) };
     },
     async bindsLoad() {
-      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: T("Завантажити профіль біндів"), properties: ["openFile"], filters: setFiles("json", "protocol") });
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: T("Завантажити профіль біндів"), properties: ["openFile"], filters: setFiles("protocol", "json") });
       if (canceled || !filePaths[0]) return { canceled: true };
       let text;
       try {
@@ -435,13 +436,14 @@ async function start() {
       } catch (e) { console.error("bind file:", e.message); return { error: T("Не вдалося прочитати файл.") }; }
       const file = readBinds(text), links = file.list?.filter((b) => b?.link) ?? [], failed = [];
       if (file.error) return file;
-      if (links.length) note(T`Завантажую зображення: ${links.length}`);
+      const far = links.filter((b) => !b.link.startsWith("data:")).length;
+      if (far) note(T`Завантажую зображення: ${far}`);
       await Promise.all(links.map(async (b) => {
         const got = await download(b.link), bytes = got && (kindOf(got) ? got : await toPng(got, "a.tiff"));
         if (!bytes) return void failed.push(b.title);
         // As large as it was drawn, if the screen has the room: small print must stay readable.
         const image = nativeImage.createFromBuffer(bytes).getSize(), { bounds, scaleFactor } = screen.getPrimaryDisplay();
-        Object.assign(b, { picture: bytes, scale: image.width ? Math.max(image.width / scaleFactor / bounds.width, image.height / scaleFactor / bounds.height) : 0.6 });
+        Object.assign(b, { picture: bytes, scale: b.scale ?? (image.width ? Math.max(image.width / scaleFactor / bounds.width, image.height / scaleFactor / bounds.height) : 0.6) });
       }));
       if (!user) return { canceled: true };
       const me = mine(), { binds, ...done } = addBinds(file.list, me.binds, { pictures, taken: takenKeys(), chatKey: settings.chatKey });

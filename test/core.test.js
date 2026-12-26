@@ -69,12 +69,13 @@ test("binds go to a file and come back", () => {
   const binds = [{ id: "a", folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true, from: 7 }, { id: "b", folder: "Рація", title: "Б", text: "/me два", hotkey: "E+R", enter: false }];
   const opts = { taken: {}, chatKey: "T" }, file = toFile(binds), back = fromFile(`\uFEFF${file}`, [], opts);
   assert.deepEqual(back.binds.map(({ id, ...b }) => b), [{ folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }, { folder: "Рація", title: "Б", text: "/me два", hotkey: "E+R", enter: false }]);
-  assert.ok(!file.includes("from")); assert.equal(JSON.parse(toFile(binds, "Рація")).binds.length, 1);
+  const old = JSON.stringify({ app: "Dodatok", kind: "binds", version: 1, binds: [{ folder: "Мої", title: "Моє", text: "х", hotkey: "Q", enter: true }] }); assert.equal(fromFile(old, [], opts).added, 1, "files of earlier versions open");
+  assert.ok(!file.includes("from")); assert.equal(JSON.parse(toFile(binds, "Рація")).sets.length, 1);
   const again = fromFile(file, binds, opts); assert.deepEqual([again.added, again.skipped, again.binds.length], [0, 2, 2], "nothing doubles");
   const busy = fromFile(JSON.stringify([{ text: "а", hotkey: "Q" }, { text: "б", hotkey: "T" }, { text: 5 }, null, { text: "в", hotkey: { x: 1 } }]), binds, { ...opts, taken: { Q: "«Моє»" } });
   assert.deepEqual([busy.added, busy.lost], [3, 2]);
   for (const bad of ["{", "null", "5", "{}", "[]", '{"binds":[{}]}', JSON.stringify(Array(501).fill({ text: "а" }))]) assert.ok(fromFile(bad, binds, opts).error, bad.slice(0, 20));
-  assert.equal(fileName('A/B: "1"'), "Dodatok A B 1 .json".replace(" .", "."));
+  assert.equal(fileName('A/B: "1"'), "Dodatok A B 1.protocol");
 });
 test("finds words, numbers and signs", () => {
   const at = (text, q) => hits(text, wordsOf(q)).map(([a, b]) => text.slice(a, b));
@@ -214,7 +215,7 @@ test("the marks work in English too", () => {
   assert.deepEqual(steps("a\n[pause 2]\nb")[1], { wait: 2000 });
 });
 
-test("a bind may show a picture instead of writing", () => {
+test("a bind may show a picture instead of writing", async () => {
   const pics = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "pictures")), png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const id = pics.put(png); assert.match(id, /^[0-9a-f]{32}\.png$/); assert.equal(pics.put(png), id); assert.ok(pics.has(id)); assert.deepEqual(pics.read(id), png);
   assert.equal(pics.put(Buffer.from("just words")), ""); assert.equal(pics.read("../binder.json"), null);
@@ -225,8 +226,9 @@ test("a bind may show a picture instead of writing", () => {
   const word = { folder: "", title: "Слово", text: "х", hotkey: "", enter: true };
   assert.equal(packed([{ ...bind, id: "1" }, word], [""]).length, 1, "pictures do not go to the shop");
   const other = createPictures(join(mkdtempSync(join(tmpdir(), "pics-")), "pictures")), file = toFile([{ ...bind, id: "1" }, word], "", pics), opts = { taken: {}, chatKey: "T", pictures: other };
-  const got = fromFile(file, [], opts); assert.equal(got.added, 2); assert.deepEqual([got.binds[0].image, got.binds[0].hotkey, got.binds[0].scale], [id, "F6", 1]); assert.ok(other.has(id));
-  assert.equal(fromFile(file, got.binds, opts).skipped, 2); assert.equal(fromFile(JSON.stringify([{ text: "", picture: "AAAA" }, { text: "а" }]), [], opts).added, 1);
+  const come = async (f, have = []) => { const { list } = readBinds(f); for (const b of list) if (b.link) b.picture = await download(b.link, () => assert.fail("no network")); return addBinds(list, have, opts); };
+  const got = await come(file); assert.equal(got.added, 2); assert.deepEqual([got.binds[0].image, got.binds[0].hotkey, got.binds[0].scale], [id, "F6", 1]); assert.ok(other.has(id));
+  assert.equal((await come(file, got.binds)).skipped, 2); assert.equal(fromFile(JSON.stringify([{ text: "", picture: "AAAA" }, { text: "а" }]), [], opts).added, 1);
   assert.deepEqual(spot({ x: 100, y: 0, width: 1000, height: 600 }, 8, .5), { x: 600, y: 300, width: 500, height: 300 });
   other.tidy(id); assert.ok(other.has(id)); other.tidy("nothing"); assert.ok(!other.has(id));
 });
@@ -245,6 +247,10 @@ test("a .protocol file of another binder comes over whole, and what cannot is na
   list[2].picture = Buffer.from("GIF89a..."); const more = addBinds(list, some.binds, opts); assert.deepEqual([more.added, more.skipped], [1, 2]);
   assert.deepEqual([more.binds[2].group, more.binds[2].opacity, more.binds[2].hotkey], ["Шпаргалки", 0.9, "PageUp"]);
   assert.deepEqual(readBinds(toFile(more.binds, "", pics)).list.map((b) => b.group), ["Основне", "Основне", "Шпаргалки"]);
+  assert.deepEqual([more.binds[0].flags, more.binds[2].link], [["schedulable"], "https://i.example.com/a.png"]);
+  const again = JSON.parse(toFile(more.binds, "", pics)), was = JSON.parse(file).sets[0].items;
+  assert.deepEqual(again.sets[0].items.map((i) => [i.type, i.label]), was.slice(0, 5).map((i) => [i.type, i.label]));
+  assert.deepEqual([again.format, again.version, again.triggers, again.sets[0].items[1].schedulable, again.sets[0].items[4].imageSrc, again.sets[0].items[4].hotkey, again.sets[0].items[4].cheatPosition, again.sets[0].items[4].cheatOpacity], ["protocol-binds", 1, [], true, "https://i.example.com/a.png", "PgUp", "top-left", 90]);
   for (const [theirs, ours] of [["Ins", "Insert"], ["Home", "Home"], ["PgDn", "PageDown"], ["Q+Ctrl", "Ctrl+Q"], ["Numpad 5", "num5"], ["Чох", ""]]) assert.equal(theirHotkey(theirs), ours, theirs);
   for (const bad of ["http://a.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://router.lan/x", "https://[::1]/x", "https://a.com:8080/x", "https://u:p@a.com/x", "file:///c:/x", "nonsense", "https://2130706433/x"]) assert.equal(publicLink(bad), "", bad);
   assert.equal(publicLink("https://i.ibb.co/a/b.png"), "https://i.ibb.co/a/b.png");

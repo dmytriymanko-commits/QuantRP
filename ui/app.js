@@ -267,8 +267,8 @@ function binderPage() {
     return li;
   };
   return h(`section.page${state.settings.on ? "" : ".off"}`, h("div.head", h("h1", T("Біндер")), h("div.rowed.push", h("button.shop", { onclick: openShop, title: T("Готові профілі від інших гравців") }, icon("cart"), T("Магазин")),
-      h("button.shop", { onclick: loadFile, title: T("Додати бінди з файлу .json або .protocol") }, icon("down"), T("З файлу")),
-      h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? T`Зберегти категорію «${at.folder}» у файл .json` : T("Зберегти всі бінди у файл .json") }, icon("up"), T("У файл")),
+      h("button.shop", { onclick: loadFile, title: T("Додати бінди з файлу .protocol або .json") }, icon("down"), T("З файлу")),
+      h("button.shop", { onclick: saveFile, disabled: !state.binds.length, title: at.folder ? T`Зберегти категорію «${at.folder}» у файл .protocol` : T("Зберегти всі бінди у файл .protocol") }, icon("up"), T("У файл")),
       h("button.btn", { onclick: () => { at.edit = { folder: at.folder, enter: true }; render(true); } }, icon("plus"), T("Новий бінд")))),
     !state.settings.on && h("div.alert", h("p", T("Біндер вимкнено, клавіші в грі не діють.")), h("button.btn", { onclick: () => call("power") }, T("Увімкнути"))),
     state.game.needsAdmin && h("div.alert", h("p", T("Гру запущено від імені адміністратора, тому Windows не пропускає до неї текст.")), h("button.btn", { onclick: () => call("asAdmin") }, T("Перезапустити біндер так само"))),
@@ -277,7 +277,7 @@ function binderPage() {
     shown.length ? h("ul.binds.scroll", shown.map((b, i) => [at.folder && b.group && b.group !== shown[i - 1]?.group && h("li.group", b.group), row(b)])) : h("div.empty", h("p", T("Тут ще немає біндів. Додайте фразу або команду, оберіть клавішу, і вона піде в чат одним натисканням."))));
 }
 
-// ---- The same binds as a .json file
+// ---- The same binds as a .protocol file
 async function saveFile() {
   const r = await call("bindsSave", at.folder);
   if (r?.error) say(r.error, "error"); else if (r?.name) say(T`Збережено: ${r.name}`);
@@ -356,7 +356,7 @@ function shareForm(d, head, back) {
   } },
     h("div.two", h("label", T("Фракція"), faction), h("label", T("Назва профілю"), title)), h("label", T("Опис"), about),
     h("div.field", T("Які категорії викласти"), folders.length ? folders.map((f, i) => h("label.check", boxes[i], h("span", f || T("Без категорії"), " ", h("span.hint", plural(texts.filter((b) => b.folder === f).length, T("бінд"), T("бінди"), T("біндів")))))) : h("p.hint", T("У вас ще немає біндів."))),
-    texts.length < state.binds.length && h("p.hint", T("Бінди-зображення в магазин не потрапляють. Передати їх можна файлом .json: «Біндер», кнопка «У файл».")),
+    texts.length < state.binds.length && h("p.hint", T("Бінди-зображення в магазин не потрапляють. Передати їх можна файлом .protocol: «Біндер», кнопка «У файл».")),
     h("p.hint", T("Усі побачать тексти, клавіші та ваше ім'я на сайті. Дані з «Профілю» (ім'я в грі й жетон) не викладаються: замість {ім'я} кожен побачить своє.")),
     h("div.rowed", h("button.btn", d.id ? T("Оновити") : T("Викласти")), h("button.btn.second", { type: "button", onclick: back }, T("Скасувати")))));
 }

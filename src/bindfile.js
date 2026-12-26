@@ -1,24 +1,16 @@
-// A set of binds as a .json file: to keep, to move to another computer, to give to a friend.
+// A set of binds as a .protocol file (up to 1.10.1 our own .json, which still opens): to keep, to move to another computer, to give to a friend.
 import { randomUUID } from "node:crypto";
 import { cleanBind } from "./binds.js";
 import { knownHotkey, opensChat } from "./hotkeys.js";
-import { readProtocol } from "./protocol.js";
+import { FLAGS, publicLink, readProtocol, writeProtocol } from "./protocol.js";
 import { T } from "../ui/lang.js";
 
 export const FILE_LIMIT = 100_000_000;
 const BINDS_MAX = 500;
 
-/** The text of the file: the binds of one folder or of all, with their pictures inside. The person's own name and badge never go there. */
-export function toFile(binds, folder = "", pictures = null) {
-  const list = binds.filter((b) => !folder || b.folder === folder).flatMap(({ folder, title, text, hotkey, enter, group, image, place, scale, opacity }) => {
-    const bind = { folder, title, text, hotkey, enter: enter !== false, ...group && { group } };
-    if (!image) return [bind];
-    const data = pictures?.read(image);
-    return data ? [{ ...bind, place, scale, opacity, picture: data.toString("base64") }] : [];
-  });
-  return `${JSON.stringify({ app: "Dodatok", kind: "binds", version: 1, binds: list }, null, 2)}\n`;
-}
-export const fileName = (folder) => `Dodatok ${(folder || T("усі бінди")).replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim()}.json`;
+/** The text of the file: the binds of one folder or of all, with their pictures. The person's own name and badge never go there. */
+export const toFile = (binds, folder = "", pictures = null) => writeProtocol(binds.filter((b) => !folder || b.folder === folder), pictures);
+export const fileName = (folder) => `Dodatok ${(folder || T("усі бінди")).replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim()}.protocol`;
 
 /** What a file holds: our own set or one of another binder. */
 export function readBinds(source) {
@@ -44,7 +36,8 @@ export function addBinds(list, binds, { taken, chatKey, pictures = null }) {
     let hotkey = typeof raw.hotkey === "string" ? knownHotkey(raw.hotkey) : "";
     if (hotkey && (used[hotkey] || opensChat(hotkey, chatKey))) { hotkey = ""; lost++; }
     if (hotkey) used[hotkey] = bind.title;
-    added.push({ ...bind, id: randomUUID(), hotkey });
+    const link = bind.image && typeof raw.link === "string" ? publicLink(raw.link) : "", flags = Array.isArray(raw.flags) ? FLAGS.filter((f) => raw.flags.includes(f)) : [];
+    added.push({ ...bind, id: randomUUID(), hotkey, ...link && { link }, ...flags.length && { flags } });
   }
   if (!added.length && !skipped) return { error: T("У цьому файлі немає біндів.") };
   return { binds: [...binds, ...added], added: added.length, lost, skipped, folder: new Set(added.map((b) => b.folder)).size === 1 ? added[0].folder : "" };

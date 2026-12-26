@@ -1,6 +1,6 @@
 // Sets of binds another binder saves as a .protocol file (JSON, "format": "protocol-binds"). The file comes from outside, so nothing in it is trusted.
 import { knownHotkey, orderedHotkey } from "./hotkeys.js";
-import { PICTURE_LIMIT } from "./pictures.js";
+import { PICTURE_LIMIT, typeOf } from "./pictures.js";
 import { T } from "../ui/lang.js";
 
 const ALIASES = { ins: "Insert", del: "Delete", pgup: "PageUp", pgdn: "PageDown", pagedn: "PageDown", control: "Ctrl", return: "Enter", spacebar: "Space", scrlk: "ScrollLock", caps: "CapsLock", xbutton1: "Mouse4", xbutton2: "Mouse5", mbutton: "Mouse3", middlemouse: "Mouse3" };
@@ -11,6 +11,11 @@ export function theirHotkey(name) {
 }
 const PLACES = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
 const placeOf = (name) => { const at = PLACES.indexOf(String(name).replace(/^(top|bottom)-center$/, "$1").replace(/^center-(left|right)$/, "$1")); return at < 0 ? 4 : at; };
+const THEIRS = { Insert: "Ins", PageUp: "PgUp", PageDown: "PgDn" };
+/** What their binds can and ours cannot: remembered, so that saving the set again does not lose it. */
+export const FLAGS = ["blockGameKey", "recordAfterBind", "schedulable", "screenshotAfterBind", "showInWheel"];
+/** Every set there has a name; ours without a category go under this one and come back without it. */
+const LOOSE = "Dodatok";
 const str = (v) => typeof v === "string" ? v : "";
 
 /** Their binds in our form and what of them we cannot do. A picture stays a link here (`link`) until someone downloads it. */
@@ -22,10 +27,10 @@ export function readProtocol(data) {
       const title = str(item?.label).trim(), link = str(item?.imageSrc).trim();
       if (item?.type === "divider") { group = title; continue; }
       if (item?.type !== "bind" && item?.type !== "cheat") { miss(T("записи невідомого виду")); continue; }
-      const hotkey = item.hotkey ? theirHotkey(item.hotkey) : "", base = { folder: str(set.name), group, title, hotkey };
+      const hotkey = item.hotkey ? theirHotkey(item.hotkey) : "", base = { folder: set.name === LOOSE ? "" : str(set.name), group, title, hotkey };
       if (item.hotkey && !hotkey) miss(T("невідомі клавіші"));
       if (item.type === "cheat") {
-        if (link) list.push({ ...base, link, place: placeOf(item.cheatPosition), opacity: Number.isFinite(item.cheatOpacity) ? item.cheatOpacity / 100 : 1 });
+        if (link) list.push({ ...base, link, place: placeOf(item.cheatPosition), opacity: Number.isFinite(item.cheatOpacity) ? item.cheatOpacity / 100 : 1, ...Number.isFinite(item.cheatScale) && { scale: item.cheatScale } });
         else miss(T("шпаргалки без картинки"));
         continue;
       }
@@ -37,11 +42,31 @@ export function readProtocol(data) {
       if (item.blockGameKey) miss(T("блокування клавіші в грі"));
       if (item.trigger && item.trigger !== "press") miss(T("інший спосіб натискання"));
       if (item.showInWheel) miss(T("колесо вибору"));
-      list.push({ ...base, text: item.text, enter: item.autoSend !== false });
+      list.push({ ...base, text: item.text, enter: item.autoSend !== false, flags: FLAGS.filter((f) => item[f] === true) });
     }
   }
   if (Array.isArray(data.triggers)) for (const _ of data.triggers) miss(T("тригери"));
   return { list, left: [...left].map(([what, n]) => `${what}: ${n}`) };
+}
+
+/** The same way back: our binds as such a file, field for field as the other binder writes them. */
+export function writeProtocol(binds, pictures) {
+  const sets = [...new Set(binds.map((b) => b.folder))].map((folder) => {
+    const own = binds.filter((b) => b.folder === folder), items = [];
+    for (const group of new Set(["", ...own.map((b) => b.group ?? "")])) {
+      if (group) items.push({ autoSend: false, hotkey: "", imageSrc: "", label: group, text: "", type: "divider" });
+      for (const b of own) if ((b.group ?? "") === group) {
+        const hotkey = b.hotkey.split(/\+(?=.)/).map((k) => THEIRS[k] ?? k).join("+");
+        if (!b.image) { items.push({ autoSend: b.enter !== false, ...Object.fromEntries(FLAGS.map((f) => [f, Boolean(b.flags?.includes(f))])), hotkey, imageSrc: "", label: b.title, text: b.text, trigger: "press", type: "bind" }); continue; }
+        // A picture that came by a link leaves by it; one from this computer has no address, so it goes inside the file.
+        const data = b.link ? null : pictures?.read(b.image);
+        if (!b.link && !data) continue;
+        items.push({ autoSend: false, cheatOpacity: Math.round((b.opacity ?? 1) * 100), cheatPosition: PLACES[b.place ?? 4], cheatScale: b.scale, hotkey, imageSrc: b.link || `data:${typeOf(b.image)};base64,${data.toString("base64")}`, label: b.title, text: "", type: "cheat" });
+      }
+    }
+    return { name: folder || LOOSE, items };
+  });
+  return `${JSON.stringify({ format: "protocol-binds", version: 1, sets, triggers: [] }, null, 2)}\n`;
 }
 
 /** Only an ordinary public https address: a file must not make the program knock on the home network. */
@@ -52,8 +77,7 @@ export function publicLink(link) {
 }
 /** The bytes of a picture from a link, or nothing. */
 export async function download(link, get = fetch) {
-  const inline = /^data:image\/[\w.+-]+;base64,([\w+/=\s]+)$/.exec(link);
-  if (inline) return Buffer.from(inline[1], "base64");
+  if (/^data:image\/[\w.+-]+;base64,/.test(link)) return Buffer.from(link.slice(link.indexOf(",") + 1), "base64");
   const url = publicLink(link);
   if (!url) return null;
   try {
