@@ -5,11 +5,12 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { FuseState, FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
+import fuses from "@electron/fuses";
 
+const { FuseV1Options, getCurrentFuseWire } = fuses, OFF = "0".charCodeAt(), ON = "1".charCodeAt();
 const exe = join(import.meta.dirname, "../dist/win-unpacked/Dodatok.exe"), wire = await getCurrentFuseWire(exe);
-for (const name of ["RunAsNode", "EnableNodeOptionsEnvironmentVariable", "EnableNodeCliInspectArguments"]) assert.equal(wire[FuseV1Options[name]], FuseState.DISABLE, name);
-assert.equal(wire[FuseV1Options.OnlyLoadAppFromAsar], FuseState.ENABLE);
+for (const name of ["RunAsNode", "EnableNodeOptionsEnvironmentVariable", "EnableNodeCliInspectArguments"]) assert.equal(wire[FuseV1Options[name]], OFF, name);
+assert.equal(wire[FuseV1Options.OnlyLoadAppFromAsar], ON);
 
 const elsewhere = mkdtempSync(join(tmpdir(), "elsewhere-")), file = join(process.env.APPDATA, "Dodatok", "journal.json");
 assert.ok(!existsSync(file), "a clean computer");
