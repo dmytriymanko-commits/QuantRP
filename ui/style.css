@@ -254,3 +254,4 @@ button:not(.link, .note, .brand, .whats-new, .swatches *, .spots *, :disabled):h
 /* The small window where a bind asks which words to write. */
 .asking { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; height: 100%; padding: 4px 26px 22px; } .asking h1 { font-size: 1.3rem; } .asking .lines { display: grid; gap: 10px; align-content: start; margin: 0 -26px; padding: 2px 26px; line-height: 2.5; overflow-wrap: anywhere; }
 .asking select { width: auto; min-height: 34px; margin: 0 .15rem; padding: .15rem .5rem; } .asking .hint { flex: 1; }
+.soon { display: grid; flex: 1; place-content: center; justify-items: center; gap: 14px; color: var(--soft); } .soon svg.i { width: 3rem; height: 3rem; }

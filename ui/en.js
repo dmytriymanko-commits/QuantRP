@@ -1,6 +1,9 @@
 // The English of the program. The key is the Ukrainian text as it stands in the code; {} is a place for a value.
 // A test fails when a text has no English here.
 export const EN = {
+  "В розробці...": "In development...",
+  "«Біндер» в розробці": "“Binder” is in development",
+  "Розділ «Біндер» поки в розробці й не відкривається. Ваші бінди збережено, а клавіші, які ви вже призначили, у грі працюють.": "The “Binder” section is in development and does not open for now. Your binds are kept, and the keys you have already set work in the game.",
   "Оберіть варіант": "Choose an option",
   "Не надсилати": "Do not send",
   "Варіант {}": "Option {}",
