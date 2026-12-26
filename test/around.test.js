@@ -118,3 +118,8 @@ test("the rules are read once a week, from Monday 00:01 in Kyiv", () => {
   const due = (a, b) => isWeekDue(Date.parse(a), Date.parse(b));
   assert.ok(isWeekDue(0)); assert.ok(!due("2026-12-21T00:01:05+02:00", "2026-12-28T00:00:59+02:00")); assert.ok(due("2026-12-27T23:50:00+02:00", "2026-12-28T00:01:00+02:00")); assert.ok(due("2026-12-22T10:00:00+02:00", "2027-01-05T10:00:00+02:00"));
 });
+test("the site says which sections are closed and what everybody should read", async () => {
+  const who = (body) => createSite({ url: "https://s.test", fetch: async () => json(200, { ...marta, ...body }) }).who("x");
+  assert.deepEqual(await who({ closed: ["binder"], notice: { id: 3, text: "Увага", at: 5 } }), { ...marta, closed: ["binder"], notice: { id: 3, text: "Увага", at: 5 } });
+  assert.deepEqual(await who({ closed: "binder", notice: { id: 3 } }), marta);
+});

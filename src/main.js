@@ -96,7 +96,7 @@ async function start() {
     return {
       ...base, view: me.view, binds: me.binds, profile: me.profile, running: sender.running(), shown: picture?.id ?? null, asking, failedKeys,
       game: { active: inGame, found: keyboard.found(), needsAdmin: keyboard.needsAdmin() },
-      news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
+      notice: user.notice && user.notice.id !== me.noticeRead ? user.notice : null, news: visibleNews(user.hidden), newsFresh: hasFresh(visibleNews(user.hidden), me.newsRead), update: updates.state,
       ...Object.fromEntries(Object.entries(books).map(([name, { state, library }]) => [name, { ...state, checkedAt: library.data.checkedAt, list: Laws.list(library.data) }])),
     };
   }
@@ -328,6 +328,13 @@ async function start() {
   /** The key opens only for the Windows account that locked it, so a copied file connects nobody. */
   function secretNow() { try { return safeStorage.decryptString(Buffer.from(store.data.session.secret, "base64")); } catch { return ""; } }
   function leave() { sender.stop(); hidePicture(); user = null; lawsWin?.destroy(); lawsWin = null; askWin?.destroy(); askWin = asking = null; store.data.session = null; store.save(); hotkeys(); push(); }
+  /** An announcement of the administrator: it stands on the tablet until it is read, and Windows shows it once when the tablet is hidden. */
+  function tell(before) {
+    const { notice } = user;
+    if (!notice || notice.id === before.notice?.id || notice.id === mine().noticeRead || win.isVisible() || !Notification.isSupported()) return;
+    const n = new Notification({ title: T("Оголошення Dodatok"), body: notice.text, icon: join(ROOT, "build/icon.png") });
+    n.on("click", show); n.show();
+  }
   function shut(reason) { leave(); note(T`Адміністратор закрив вам доступ до Dodatok.${reason ? T` Причина: ${reason}` : ""}`, "error"); }
   async function confirmSession() {
     if (!user) return;
@@ -338,7 +345,7 @@ async function start() {
       if (!user) return;
       if (now?.blocked !== undefined) return shut(now.blocked);
       if (!now) { leave(); return note(T("Сайт більше не знає цього планшета. Увійдіть на сайті ще раз."), "error"); }
-      if (JSON.stringify(now) !== JSON.stringify(user)) { user = store.data.session.user = now; store.save(); push(); booksOnTime(); }
+      if (JSON.stringify(now) !== JSON.stringify(user)) { const before = user; user = store.data.session.user = now; store.save(); push(); booksOnTime(); tell(before); }
     } catch (e) { console.error("site:", e.message); /* Without the internet the person stays in. */ }
   }
 
@@ -484,6 +491,14 @@ async function start() {
       if (!r.error) { await confirmSession(); booksOnTime(); }
       return r;
     },
+    readNotice(id) { mine().noticeRead = Number(id); store.save(); push(); },
+    async closeSection(id, closed) {
+      const r = await site.api(secretNow(), `admin/section/${encodeURIComponent(id)}`, "POST", { closed: closed === true });
+      if (!r.error) await confirmSession();
+      return r;
+    },
+    async noticeSend(text) { const r = await site.api(secretNow(), "admin/notice", "POST", { text: String(text) }); if (!r.error) await confirmSession(); return r; },
+    async noticeDrop(id) { const r = await site.api(secretNow(), `admin/notice/${Number(id)}`, "DELETE"); if (!r.error) await confirmSession(); return r; },
     kick: (id) => site.api(secretNow(), `admin/kick/${encodeURIComponent(id)}`, "POST", {}),
     /** Opens the person in Discord: the program if there is one, or the browser. */
     async discord(id) {

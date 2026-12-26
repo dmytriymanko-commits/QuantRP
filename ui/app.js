@@ -47,8 +47,10 @@ const day = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", y
 const when = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const penned = new DOMParser().parseFromString(await (await fetch("art/whats-new.svg")).text(), "text/html").querySelector("svg");
 
-/** The owner closed the binder section for now: everybody but the administrator only reads that. `false` brings it back whole, the binds stay where they are. */
-const BINDER_CLOSED = true, closed = () => BINDER_CLOSED && !state.user?.admin, home = () => closed() ? "laws" : "binder";
+const NAV = [["binder", T("Біндер"), "binder"], ["laws", T("Законодавча база"), "laws"], ["rules", T("Правила сервера"), "rules"]];
+/** The administrator closes and opens sections for everybody. A closed one opens only for them; whatever people keep there stays. */
+const hidden = (page) => (state.user?.closed ?? ["binder"]).includes(page), closed = (page) => hidden(page) && !state.user?.admin;
+const home = () => inOrder(NAV, state.settings.order).map(([id]) => id).find((id) => !closed(id)) ?? "laws";
 const at = { page: home(), folder: "", edit: null, law: null, query: "", hit: -1, tab: "interface", shop: null, desk: "me", block: null, idea: "", before: home() };
 // The books from the forum are shown the same way. What is open and looked for in the other one waits on the shelf.
 const BOOKS = {
@@ -150,7 +152,6 @@ function whatsNew(fresh) {
   return b;
 }
 const face = (u) => u.avatar ? h("img.face", { src: u.avatar, alt: "" }) : h("span.face", [...u.name][0].toLocaleUpperCase("uk"));
-const NAV = [["binder", T("Біндер"), "binder"], ["laws", T("Законодавча база"), "laws"], ["rules", T("Правила сервера"), "rules"]];
 let sideKey, side;
 function sidebar() {
   const changed = Object.fromEntries(Object.keys(BOOKS).map((b) => [b, state[b].list.filter((l) => l.kind).length])), fresh = state.newsFresh, nav = inOrder(NAV, state.settings.order);
@@ -185,7 +186,7 @@ function bar() {
     return;
   }
   if (ALONE) {
-    $("status").replaceChildren(...state.user ? NAV.filter(([b]) => Object.hasOwn(BOOKS, b)).map(([b, name]) => h("button.book", { "aria-pressed": String(at.page === b), onclick: () => open(b) }, name)) : []); $("idea").hidden = true;
+    $("status").replaceChildren(...state.user ? NAV.filter(([b]) => Object.hasOwn(BOOKS, b) && !closed(b)).map(([b, name]) => h("button.book", { "aria-pressed": String(at.page === b), onclick: () => open(b) }, name)) : []); $("idea").hidden = true;
     $("tools").replaceChildren(h("button.tool", { onclick: () => call("hideLaws"), title: T`Закрити (${["Esc", state.settings.lawsKey && keysOf(state.settings.lawsKey).join(" + ")].filter(Boolean).join(T(" або "))})`, "aria-label": T("Закрити вікно законів") }, icon("cross")));
     return;
   }
@@ -407,7 +408,7 @@ function askPage({ title, text }) {
 
 // ---- A bind that shows a picture
 const PICTURES = "image/*,.tif,.tiff,.heic,.heif,.jxl,.jxr,.wdp,.dds,.psd";
-const wantsPicture = () => !closed() && at.page === "binder" && !at.shop && at.edit?.image !== undefined;
+const wantsPicture = () => !closed("binder") && at.page === "binder" && !at.shop && at.edit?.image !== undefined;
 async function takePicture(file) {
   const b = at.edit;
   if (!file || !b) return;
@@ -568,8 +569,8 @@ function profilePage() {
   if (!state.user.admin) at.desk = "me";
   const tab = (id, name, n) => h("button", { type: "button", "aria-pressed": String(at.desk === id), onclick: () => { at.desk = id; at.block = null; render(true); if (id !== "me") openDesk(); } }, name, n > 0 && h("span.n", String(n)));
   return h("section.page", h("div.head", h("h1", T("Профіль")), state.user.admin && h("span.key", T("Адміністратор"))),
-    state.user.admin && h("div.tabs.many", tab("me", T("Профіль")), tab("stats", T("Статистика")), tab("ideas", T("Скринька ідей"), state.user.ideas), tab("blocked", T("Чорний список")), tab("user", T("Логи користувача")), tab("app", T("Логи Dodatok"))),
-    at.desk === "me" ? myProfile() : at.desk in logs ? logTab(at.desk) : desk.error ? h("div.alert", h("p", desk.error), h("button.btn", { onclick: openDesk }, T("Спробувати ще раз"))) : !desk.data ? h("p.hint", T("Завантажую")) : { stats: statsTab, ideas: ideasTab, blocked: blockedTab }[at.desk]());
+    state.user.admin && h("div.tabs.many", tab("me", T("Профіль")), tab("stats", T("Статистика")), tab("ideas", T("Скринька ідей"), state.user.ideas), tab("blocked", T("Чорний список")), tab("sections", T("Розділи")), tab("notices", T("Оголошення")), tab("user", T("Логи користувача")), tab("app", T("Логи Dodatok"))),
+    at.desk === "me" ? myProfile() : at.desk in logs ? logTab(at.desk) : desk.error ? h("div.alert", h("p", desk.error), h("button.btn", { onclick: openDesk }, T("Спробувати ще раз"))) : !desk.data ? h("p.hint", T("Завантажую")) : { stats: statsTab, ideas: ideasTab, blocked: blockedTab, sections: sectionsTab, notices: noticesTab }[at.desk]());
 }
 function myProfile() {
   const p = state.profile, field = (k, label, placeholder) => { const i = h("input", { value: p[k], maxlength: "60", placeholder, name: k }); return h("label", label, i); };
@@ -617,6 +618,18 @@ function blockedTab() {
   return h("div.scroll.desk", h("form.form", { onsubmit: (e) => { e.preventDefault(); change(T("Доступ закрито."), "block", who.value, why.value); } }, h("div.two", h("label", T("Кого заблокувати"), who), h("label", T("Причина"), why)),
     h("div.rowed", h("button.btn.danger", T("Заблокувати")), h("span.hint", T("Dodatok закриється для людини протягом хвилини. На сайті сім'ї нічого не зміниться.")))),
     blocked.length ? h("ul.lines-list", blocked.map((p) => h("li", personOf(p), h("span.hint.wide-hint", p.reason || T("Без причини")), h("span.hint", when.format(p.at)), h("button.btn.second", { onclick: () => change(T("Доступ відкрито."), "unblock", p.id) }, T("Розблокувати"))))) : h("p.hint", T("Список порожній.")));
+}
+
+/** Which sections everybody has. */
+function sectionsTab() {
+  return h("div.scroll.desk", h("p.hint", T("Прихований розділ лишається в меню, але користувачі бачать у ньому «В розробці...». Їхні дані зберігаються, а вам він і далі відкривається. Зміна дійде до всіх приблизно за хвилину.")),
+    h("ul.lines-list", NAV.map(([id, name, i]) => { const off = hidden(id); return h("li", icon(i), h("div.who", h("strong", name)), h("button.power", { type: "button", "aria-pressed": String(!off), "aria-label": `${name}: ${off ? T("приховано") : T("відкрито")}`, onclick: () => openSection(id, !off) }, off ? T("Приховано") : T("Відкрито для всіх"), h("span.switch.small", h("span")))); })));
+}
+function noticesTab() {
+  const { notices = [] } = desk.data, text = h("textarea", { rows: "3", maxlength: "500", required: true, placeholder: T("Що мають знати всі?") }); text.value = at.notice ?? ""; text.addEventListener("input", () => { at.notice = text.value; });
+  return h("div.scroll.desk", h("form.form", { onsubmit: async (e) => { e.preventDefault(); if (await ask("noticeSend", text.value)) { at.notice = ""; say(T("Оголошення надіслано.")); await openDesk(); render(true); } } }, h("label", T("Нове оголошення"), text),
+    h("div.rowed", h("button.btn", T("Надіслати всім")), h("span.hint", T("Стоятиме вгорі Dodatok, доки людина не натисне «Прочитано». Показується лише найновіше, до 14 днів.")))),
+    notices.length ? h("ul.lines-list", notices.map((n) => h("li", h("p.lines.wide-hint", n.text), h("span.hint", when.format(n.at)), sure(T("Видалити"), T("Прибрати для всіх?"), () => change(T("Оголошення прибрано."), "noticeDrop", n.id), "btn.danger")))) : h("p.hint", T("Оголошень ще не було.")));
 }
 
 // ---- The logs: what people do in Dodatok, and how the program itself works
@@ -751,30 +764,47 @@ function newsPage() {
   return h("section.page", h("div.head", h("h1", T("Що нового?"))), state.news.length ? h("ul.news.form.scroll", state.news.map((n) => h("li", h("div.rowed", h("h2", T(n.title), n.version === unread && h("span.count", T("нове"))), state.user.admin && cross(n)), h("p", T(n.text)), h("small", T`Версія ${n.version}, ${day.format(new Date(n.at))}`)))) : h("div.empty", h("p", T("Поки що нічого нового."))));
 }
 
-const soonPage = () => h("section.page", h("div.soon", icon("binder"), h("h1", T("В розробці..."))));
-function openBinder() {
-  const page = at.shop ? shopPage() : at.edit ? editPage() : binderPage();
-  if (BINDER_CLOSED) page.querySelector(".head").after(h("div.alert.closed", icon("hide"), h("p", T("Цей розділ прихований від користувачів. Вони бачать лише «В розробці...», а відкрито його тільки для вас."))));
-  return page;
+const soonPage = () => h("section.page", h("div.soon", icon(NAV.find(([id]) => id === at.page)[2]), h("h1", T("В розробці..."))));
+const binder = () => at.shop ? shopPage() : at.edit ? editPage() : binderPage();
+const PAGES = { binder, laws: lawsPage, rules: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
+/** The page itself, "В розробці..." where the administrator closed it, or for the administrator the page with a word about that. */
+function pageNow() {
+  if (closed(at.page)) return soonPage();
+  const page = PAGES[at.page]();
+  if (!hidden(at.page)) return page;
+  const told = h("div.alert.closed", icon("hide"), h("p", T("Цей розділ прихований від користувачів. Вони бачать лише «В розробці...», а відкрито його тільки для вас.")), h("button.btn.second", { onclick: () => openSection(at.page, false) }, T("Відкрити для всіх"))), head = page.querySelector(":scope > .head");
+  if (head) { head.after(told); return page; }
+  return h("div.told", told, page);
 }
-const PAGES = { binder: () => closed() ? soonPage() : openBinder(), laws: lawsPage, rules: lawsPage, profile: profilePage, settings: settingsPage, news: newsPage, idea: ideaPage };
+async function openSection(id, close) {
+  const name = NAV.find(([n]) => n === id)[1];
+  if (await ask("closeSection", id, close)) say(close ? T`Розділ «${name}» приховано від користувачів.` : T`Розділ «${name}» відкрито для всіх.`);
+}
 // What each page shows: it is drawn again only when that changes, so nobody loses a half-written text.
-const NEEDS = { binder: () => closed() ? "soon" : at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.shown, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update, at.tab === "forum" && [state.laws, state.rules]], news: () => state.news };
+const NEEDS = { binder: () => at.shop ? (at.shop.draft ? "draft" : [shop.version, state.binds]) : at.edit ? 0 : [state.binds, state.running, state.shown, state.failedKeys, state.settings.on, state.game], laws: () => state.laws, rules: () => state.rules, profile: () => [state.user.id, state.user.name, state.user.admin, at.desk === "sections" && state.user.closed, at.desk !== "me" && !(at.desk in logs) && [desk.version, state.user.ideas]], idea: () => 0, settings: () => [state.settings, state.update, at.tab === "forum" && [state.laws, state.rules]], news: () => state.news };
+/** What the administrator wants everybody to know stands above any page until it is read. */
+function showNotice() {
+  const n = ALONE ? null : state.notice, box = $("notice");
+  if ((n ? String(n.id) : "") === (box.dataset.id ?? "")) return;
+  box.hidden = !n; box.dataset.id = n ? n.id : "";
+  box.replaceChildren(...n ? [h("p.lines", h("strong", T("Оголошення")), h("br"), n.text), h("button.btn", { onclick: () => call("readNotice", n.id) }, T("Прочитано"))] : []);
+}
 let drawn;
 function render(force) {
   dress(state.settings);
   bar(); keep();
   if (ASK) { if (state.asking && state.asking.n !== drawn) { drawn = state.asking.n; $("view").replaceChildren(askPage(state.asking)); $("view").querySelector("select")?.focus(); } return; }
-  if (!state.user) { const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
+  if (!state.user) { $("notice").hidden = true; $("notice").dataset.id = ""; const key = JSON.stringify([state.code]); sideKey = null; if (key !== drawn) $("view").replaceChildren(gate()); drawn = key; return; }
   if (at.page === "news" && state.newsFresh) unread = state.news[0].version; else if (at.page !== "news") unread = "";
-  const key = at.page + JSON.stringify(NEEDS[at.page]());
+  showNotice();
+  const key = at.page + (closed(at.page) ? "soon" : JSON.stringify([hidden(at.page), NEEDS[at.page]()]));
   const shell = document.querySelector(".shell"), s = ALONE ? null : sidebar();
   if (!force && key === drawn && shell) { if (s && shell.firstChild !== s) shell.firstChild.replaceWith(s); return; }
   drawn = key;
   if (capturing && !force) return;
   const same = !force && shell, places = same ? [...document.querySelectorAll(".scroll")].map((e) => e.scrollTop) : [];
   const typing = same && document.activeElement?.type === "search" ? document.activeElement.selectionStart : -1;
-  const page = PAGES[at.page]();
+  const page = pageNow();
   if (shell) { if (s && shell.firstChild !== s) shell.firstChild.replaceWith(s); shell.lastChild.replaceWith(page); } else $("view").replaceChildren(h(ALONE ? "div.shell.alone" : "div.shell", s, page));
   document.querySelectorAll(".scroll").forEach((e, i) => { if (places[i]) e.scrollTop = places[i]; });
   if (typing >= 0) { const i = document.querySelector("input[type=search]"); i?.focus(); i?.setSelectionRange(typing, typing); }

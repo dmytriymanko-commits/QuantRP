@@ -10,7 +10,7 @@ export const ACTS = {
   fire: "Надіслав бінд", picture: "Показав зображення", stop: "Зупинив бінд", bindNew: "Створив бінд", bindEdit: "Змінив бінд", bindDrop: "Видалив бінд", fileSave: "Зберіг бінди у файл", fileLoad: "Завантажив бінди з файлу",
   shop: "Відкрив магазин", shopLook: "Переглянув профіль у магазині", shopTake: "Встановив профіль із магазину", shopOff: "Прибрав профіль магазину зі своїх біндів", shopShare: "Виклав профіль у магазин", shopDrop: "Видалив профіль із магазину",
   profile: "Змінив свій профіль", idea: "Надіслав ідею", acknowledge: "Ознайомився зі змінами", check: "Запустив перевірку форуму", refresh: "Оновив для всіх з форуму", forum: "Відкрив на форумі", update: "Натиснув «Оновити зараз»", checkUpdate: "Перевірив оновлення", game: "Змінив програми гри", asAdmin: "Перезапускає від імені адміністратора",
-  block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
+  block: "Заблокував людину", unblock: "Розблокував людину", kick: "Вигнав людину", hideNews: "Прибрав запис зі «Що нового?»", section: "Приховав або відкрив розділ", noticeSend: "Надіслав оголошення всім", noticeDrop: "Прибрав оголошення", notice: "Прочитав оголошення", ideaDone: "Позначив ідею", ideaDrop: "Видалив ідею", discord: "Відкрив людину в Discord",
 };
 export const SYSTEM = {
   start: "Програму запущено", stop: "Програму закрито", broken: "Попередній запуск обірвався", updated: "Програму оновлено", update: "Оновлення", error: "Помилка", refused: "Дію не виконано", window: "Збій вікна",
@@ -68,6 +68,10 @@ export function actOf(name, args, { binds = [], titleOf = () => "" } = {}) {
     case "kick": return ["kick", String(a)];
     case "discord": return ["discord", String(a)];
     case "hideNews": return ["hideNews", `версія ${a}`];
+    case "closeSection": return ["section", `${PAGES[a] ?? a}: ${b ? "приховано" : "відкрито"}`];
+    case "noticeSend": return ["noticeSend", ""];
+    case "noticeDrop": return ["noticeDrop", ""];
+    case "readNotice": return ["notice", ""];
     case "ideaDone": return ["ideaDone", b ? "розглянуто" : "знову нова"];
     case "ideaDrop": return ["ideaDrop", ""];
   }
